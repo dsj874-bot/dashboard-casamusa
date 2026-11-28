@@ -202,15 +202,11 @@ def get_panel(escenario="real", periodo="prom", reparto="margen", con_ne=True):
     cerrados = [m for m in range(1, mes_actual) if m in datos]
     ne = _ne_por_canal() if con_ne else {}
     ne_total = sum(ne.values())
-    # Margen de los NE: el margen ERP del año a la fecha de cada sucursal (decisión
-    # del usuario 2026-11-25; Proyección usa 20% fijo, aquí no).
-    v_ytd = defaultdict(float); u_ytd = defaultdict(float)
-    for md_ in datos.values():
-        for c, (v, u) in md_.items():
-            v_ytd[c] += v; u_ytd[c] += u
-    tot_v = sum(v for c, v in v_ytd.items() if c != ESPECIAL)
-    tot_u = sum(u for c, u in u_ytd.items() if c != ESPECIAL)
-    mg_ne = {c: (u_ytd[c] / v_ytd[c] if v_ytd[c] > 0 else tot_u / tot_v) for c in ne}
+    # Margen de los NE: 20% fijo, igual que Proyección (Comercial), para que el margen
+    # proyectado cuadre entre pantallas (decisión del usuario 2026-11-28; antes se
+    # usaba el margen del año de cada sucursal).
+    from data_loader import MG_NE_PCT
+    mg_ne = {c: MG_NE_PCT for c in ne}
 
     def proyectar(md):
         """Mes en curso al cierre: venta al día x hábiles del mes / transcurridos + NE por facturar."""
