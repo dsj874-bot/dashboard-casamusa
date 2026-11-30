@@ -64,6 +64,13 @@ OC_EXCLUIDAS = set(range(121010, 121017))
 ESPECIAL = re.compile(r"RJ ?45|CAT ?6|CAT ?5|\bTECH\b", re.I)
 SOLO_SI = re.compile(r"\bCINTA|PROYECTOR", re.I)
 SIN_DEMANDA = 0.1          # unidades/mes en toda la empresa
+# Sustitutos: productos distintos que el usuario da por intercambiables (se
+# cubren juntos: la venta se suma y el stock de uno cubre al otro; San Isidro
+# reparte primero el de codigo menor). 2026-11-30: "me sugieres el dual side de
+# VKB cuando tenemos el dual side de Philips" (habia ~4.300 Philips en SI).
+SUSTITUTOS = {
+    111776: [111764],      # tubo LED T8 120 cm dual side: VKB 18W <-> Philips 16W
+}
 
 
 def _periodo():
@@ -92,6 +99,8 @@ def _grupos(cur):
         for c in (o["a"], o["b"]):
             if c:
                 cand.update((c, c + 200000, c - 200000))
+    for a_, bs in SUSTITUTOS.items():
+        cand.update([a_] + bs)
     cur.execute("""SELECT codigo, descripcion, marca, procedencia, coalesce(nullif(embalaje, 0), 1) AS embalaje,
                           coalesce(cup, 0) AS cup, familia, subfamilia FROM productos
                     WHERE codigo = ANY(%s) OR familia = 'CONDUCTORES'""", (sorted(cand),))
@@ -101,6 +110,9 @@ def _grupos(cur):
     for o in ob:
         if o["b"]:
             equiv[o["a"]].add(o["b"]); equiv[o["b"]].add(o["a"]); pares.add(frozenset((o["a"], o["b"])))
+    for a_, bs in SUSTITUTOS.items():
+        for b_ in bs:
+            equiv[a_].add(b_); equiv[b_].add(a_)
     for c, p in prod.items():                       # importado 3xxxxx <-> nacional 1xxxxx
         if 100000 <= c <= 199999 and (c + 200000) in prod:
             q = prod[c + 200000]
