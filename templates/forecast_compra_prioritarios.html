@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}Compra de Prioritarios{% endblock %}
+{% block page_title %}Plan de Compra Prioritarios{% endblock %}
+{% block page_subtitle %}Todo a San Isidro y el CD reparte · 1,5 meses de stock en cada sucursal donde se venden{% endblock %}
+
+{% block sidebar_nav %}{% include "_forecast_sidebar.html" %}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .cp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .cp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cp-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .cp-kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin-bottom: 6px; }
+  .cp-kpi-valor { font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .cp-kpi-valor.verde { color: var(--accent); }
+  .cp-kpi-valor.rojo { color: var(--red); }
+  .cp-kpi-sub { font-size: 11.5px; color: var(--muted2); margin-top: 3px; }
+
+  .cp-nota { font-size: 12px; color: var(--muted); line-height: 1.55; margin: -4px 0 16px; max-width: 980px; }
+  .cp-nota b { color: var(--text); font-weight: 600; }
+
+  .cp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; }
+  .cp-card h3 { font-size: 13px; font-weight: 700; margin: 0 0 10px; color: var(--text); }
+  .cp-destinos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 900px) { .cp-destinos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .cp-dest { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .cp-dest-nom { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .cp-dest-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .cp-dest-hue { font-size: 11.5px; color: var(--muted2); margin-top: 3px; }
+  .cp-dest-hue b { color: var(--accent); }
+
+  .cp-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cp-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cp-tab { background: var(--surface2); border: 1px solid var(--border); color: var(--muted); border-radius: 999px;
+            padding: 6px 13px; font-size: 12.5px; cursor: pointer; }
+  .cp-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .cp-tab:focus-visible, .cp-ctrl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cp-ctrls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .cp-ctrl { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; color: var(--text); }
+  .cp-panel[hidden] { display: none; }
+  .cp-panel .table-wrap { max-height: 620px; overflow: auto; }
+  .cp-panel table { font-variant-numeric: tabular-nums; }
+  .cp-panel td.suc { text-align: right; color: var(--muted2); }
+  .cp-panel td.suc.con { color: var(--text); font-weight: 600; }
+  .cp-tag { display: inline-block; font-size: 10.5px; border-radius: 999px; padding: 1px 7px; margin-left: 4px;
+            background: var(--surface2); color: var(--muted); white-space: nowrap; }
+  .cp-tag.puente { background: rgba(245, 158, 11, .15); color: var(--amber); }
+  .cp-vacio { text-align: center; color: var(--muted); padding: 28px; }
+  .cp-subir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; font-size: 12.5px; color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cp-kpis">
+  <div class="cp-kpi"><div class="cp-kpi-label">Compra a San Isidro</div><div class="cp-kpi-valor verde" id="k-total">—</div><div class="cp-kpi-sub" id="k-total-sub"></div></div>
+  <div class="cp-kpi"><div class="cp-kpi-label">Envíos que arma el CD</div><div class="cp-kpi-valor" id="k-envios">—</div><div class="cp-kpi-sub" id="k-envios-sub"></div></div>
+  <div class="cp-kpi"><div class="cp-kpi-label">Traspasos desde stock de San Isidro</div><div class="cp-kpi-valor" id="k-tras">—</div><div class="cp-kpi-sub" id="k-tras-sub"></div></div>
+  <div class="cp-kpi"><div class="cp-kpi-label">Prioritarios sin stock posible</div><div class="cp-kpi-valor rojo" id="k-sin">—</div><div class="cp-kpi-sub">importados sin equivalente nacional</div></div>
+</div>
+
+<p class="cp-nota" id="nota">
+  Solo <b>prioritarios</b>, siempre <b>nacional</b>. Toda la compra entra a <b>San Isidro</b> y el CD reparte (abre cajas; San Isidro queda con al menos 1 embalaje de cada prioritario).
+  Cobertura de <b>1,5 meses</b> donde se venden (conductores y Chicureo, 1 mes). Venta de 12 meses cerrados sin facturas de proyecto.
+  Si una llegada programada (Ascable) llega antes, solo se compra el <b>puente</b> hasta esa fecha.
+  Huecos: si el producto se vende en la empresa, el CD manda 1,5 meses (mín. 1 unidad); si no lo vende nadie, queda solo en San Isidro. Cintas, proyectores y cables que la sucursal no vende, también.
+  <span id="nota-extra" style="color:var(--muted2)"></span>
+</p>
+
+<div class="cp-card">
+  <h3>Lo que recibe cada sucursal de esta compra</h3>
+  <div class="cp-destinos" id="destinos"></div>
+</div>
+
+<div class="cp-card">
+  <div class="cp-barra">
+    <div class="cp-tabs" role="tablist">
+      <button class="cp-tab" role="tab" aria-selected="true" data-tab="oc">OC San Isidro</button>
+      <button class="cp-tab" role="tab" aria-selected="false" data-tab="reparto">Reparto CD</button>
+      <button class="cp-tab" role="tab" aria-selected="false" data-tab="tras">Traspasos</button>
+      <button class="cp-tab" role="tab" aria-selected="false" data-tab="sin">Sin stock posible</button>
+      <button class="cp-tab" role="tab" aria-selected="false" data-tab="lleg">Llegadas programadas</button>
+    </div>
+    <div class="cp-ctrls">
+      <input class="cp-ctrl" id="buscar" type="search" placeholder="Buscar código o descripción" aria-label="Buscar">
+      <select class="cp-ctrl" id="f-prov" aria-label="Proveedor"><option value="">Todos los proveedores</option></select>
+      <select class="cp-ctrl" id="f-suc" aria-label="Sucursal" hidden><option value="">Todas las sucursales</option></select>
+      <button id="btn-excel" class="btn-filter" style="padding:8px 14px;font-size:12px;">📥 Exportar Excel</button>
+    </div>
+  </div>
+
+  <div class="cp-panel" id="p-oc"><div class="table-wrap"><table>
+    <thead><tr><th>Proveedor</th><th>Código</th><th>Descripción</th><th class="text-right">Emb.</th><th class="text-right">Cajas</th>
+      <th class="text-right">Unidades</th><th class="text-right">Monto</th>
+      <th class="text-right">SI</th><th class="text-right">LC</th><th class="text-right">MT</th><th class="text-right">MR</th><th class="text-right">CH</th><th class="text-right">MP</th>
+      <th>Motivo</th></tr></thead>
+    <tbody id="t-oc"><tr><td colspan="14" class="cp-vacio">Cargando… (puede tardar unos segundos)</td></tr></tbody>
+  </table></div></div>
+
+  <div class="cp-panel" id="p-reparto" hidden><div class="table-wrap"><table>
+    <thead><tr><th>Sucursal</th><th>Código</th><th>Descripción</th><th class="text-right">Unidades</th><th class="text-right">Cajas completas</th>
+      <th class="text-right">Sueltas</th><th class="text-right">Valor</th><th>Motivo</th></tr></thead>
+    <tbody id="t-reparto"></tbody>
+  </table></div></div>
+
+  <div class="cp-panel" id="p-tras" hidden><div class="table-wrap"><table>
+    <thead><tr><th>Destino</th><th>Código</th><th>Descripción</th><th>Tipo</th><th>Motivo</th><th class="text-right">Unidades</th>
+      <th class="text-right">Valor</th><th class="text-right">Venta/mes destino</th></tr></thead>
+    <tbody id="t-tras"></tbody>
+  </table></div></div>
+
+  <div class="cp-panel" id="p-sin" hidden>
+    <p class="cp-nota" style="margin:0 0 10px;">No se compran: no tienen equivalente nacional. Se asume que no habrá stock; avisar a Importaciones.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Código</th><th>Descripción</th><th>Marca</th><th>Sucursales sin stock</th><th class="text-right">Venta/mes</th></tr></thead>
+      <tbody id="t-sin"></tbody>
+    </table></div>
+  </div>
+
+  <div class="cp-panel" id="p-lleg" hidden>
+    {% if puede_subir_llegadas %}
+    <form class="cp-subir" id="form-lleg">
+      <span>Reemplazar las llegadas futuras de</span>
+      <input class="cp-ctrl" name="proveedor" value="ASCABLE" size="12" aria-label="Proveedor" required>
+      <span>con un Excel (columnas Código, Fecha, Cantidad):</span>
+      <input class="cp-ctrl" type="file" name="archivo" accept=".xlsx" aria-label="Archivo Excel" required>
+      <button class="btn-filter" style="padding:7px 12px;font-size:12px;" type="submit">Subir</button>
+      <span id="lleg-msg"></span>
+    </form>
+    {% endif %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Proveedor</th><th>Código</th><th>Descripción</th><th class="text-right">Cantidad</th><th>Nota</th></tr></thead>
+      <tbody id="t-lleg"></tbody>
+    </table></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const NOM = {SI: "San Isidro", LC: "Las Condes", MT: "Matta", MR: "Manuel Rodríguez", CH: "Chicureo", MP: "Maipú"};
+const ORD = ["SI", "LC", "MT", "MR", "CH", "MP"];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const n0 = v => Math.round(v || 0).toLocaleString("es-CL");
+const mm = v => "$" + (Math.round((v || 0) / 1e5) / 10).toLocaleString("es-CL", {minimumFractionDigits: 1}) + " MM";
+const peso = v => "$" + n0(v);
+let D = null, tab = "oc";
+
+function filtroTexto(...campos) {
+  const q = document.getElementById("buscar").value.trim().toLowerCase();
+  return !q || campos.some(c => String(c ?? "").toLowerCase().includes(q));
+}
+
+function pintar() {
+  if (!D) return;
+  const prov = document.getElementById("f-prov").value;
+  const suc = document.getElementById("f-suc").value;
+  const vacio = (cols, txt) => `<tr><td colspan="${cols}" class="cp-vacio">${txt}</td></tr>`;
+
+  const oc = D.lineas.filter(l => (!prov || l.proveedor === prov) && filtroTexto(l.codigo, l.descripcion, l.proveedor));
+  document.getElementById("t-oc").innerHTML = oc.length ? oc.map(l => `<tr>
+      <td>${esc(l.proveedor)}</td><td>${l.codigo}</td>
+      <td>${esc(l.descripcion)}${l.nota ? `<span class="cp-tag puente" title="${esc(l.nota)}">puente</span>` : ""}</td>
+      <td class="text-right">${n0(l.embalaje)}</td><td class="text-right">${n0(l.cajas)}</td><td class="text-right">${n0(l.unidades)}</td>
+      <td class="text-right">${peso(l.monto)}</td>
+      ${ORD.map(b => `<td class="suc ${l.destinos[b] ? "con" : ""}">${l.destinos[b] ? n0(l.destinos[b]) : "·"}</td>`).join("")}
+      <td>${esc(l.motivo)}</td></tr>`).join("") + `<tr class="fw-bold"><td colspan="6">Total (${oc.length} códigos)</td>
+      <td class="text-right">${peso(oc.reduce((a, l) => a + l.monto, 0))}</td><td colspan="7"></td></tr>`
+    : vacio(14, "Nada que comprar con estos filtros.");
+
+  const rep = D.reparto.filter(r => (!suc || r.sucursal === suc) && filtroTexto(r.codigo, r.descripcion));
+  document.getElementById("t-reparto").innerHTML = rep.length ? rep.map(r => `<tr>
+      <td>${NOM[r.sucursal]}</td><td>${r.codigo}</td><td>${esc(r.descripcion)}</td><td class="text-right">${n0(r.unidades)}</td>
+      <td class="text-right">${n0(r.cajas)}</td><td class="text-right">${r.sueltas ? n0(r.sueltas) : "·"}</td>
+      <td class="text-right">${peso(r.valor)}</td><td>${esc(r.motivo)}</td></tr>`).join("")
+    : vacio(8, "Sin envíos con estos filtros.");
+
+  const tr = D.traspasos.filter(t => (!suc || t.sucursal === suc) && filtroTexto(t.codigo, t.descripcion));
+  document.getElementById("t-tras").innerHTML = tr.length ? tr.map(t => `<tr>
+      <td>${NOM[t.sucursal]}</td><td>${t.codigo}</td><td>${esc(t.descripcion)}</td><td>${esc(t.tipo)}</td><td>${esc(t.motivo)}</td>
+      <td class="text-right">${n0(t.unidades)}</td><td class="text-right">${peso(t.valor)}</td>
+      <td class="text-right">${(t.venta_mes || 0).toLocaleString("es-CL", {maximumFractionDigits: 1})}</td></tr>`).join("")
+    : vacio(8, "Sin traspasos con estos filtros.");
+
+  const sin = D.sin_stock_posible.filter(s => filtroTexto(s.codigo, s.descripcion, s.marca));
+  document.getElementById("t-sin").innerHTML = sin.length ? sin.map(s => `<tr>
+      <td>${s.codigo}</td><td>${esc(s.descripcion)}</td><td>${esc(s.marca)}</td>
+      <td>${s.sucursales.map(b => NOM[b]).join(", ")}</td>
+      <td class="text-right">${(s.venta_mes || 0).toLocaleString("es-CL", {maximumFractionDigits: 1})}</td></tr>`).join("")
+    : vacio(5, "Ninguno.");
+
+  const ll = D.llegadas.filter(l => filtroTexto(l.codigo, l.descripcion, l.proveedor));
+  document.getElementById("t-lleg").innerHTML = ll.length ? ll.map(l => `<tr>
+      <td>${l.fecha.split("-").reverse().join("-")}</td><td>${esc(l.proveedor)}</td><td>${l.codigo}</td><td>${esc(l.descripcion)}</td>
+      <td class="text-right">${n0(l.cantidad)}</td><td>${esc(l.nota)}</td></tr>`).join("")
+    : vacio(6, "No hay llegadas programadas.");
+}
+
+function pintarResumen() {
+  document.getElementById("k-total").textContent = mm(D.total);
+  document.getElementById("k-total-sub").textContent = `${n0(D.n_codigos)} códigos · ${D.por_proveedor.length} proveedores`;
+  document.getElementById("k-envios").textContent = n0(D.n_envios);
+  document.getElementById("k-envios-sub").textContent = `${n0(D.n_sueltas)} con unidades sueltas`;
+  document.getElementById("k-tras").textContent = mm(D.traspasos_valor);
+  document.getElementById("k-tras-sub").textContent = `${n0(D.n_traspasos)} líneas, sin comprar`;
+  document.getElementById("k-sin").textContent = n0(D.sin_stock_posible.length);
+  document.getElementById("destinos").innerHTML = ORD.map(b => `<div class="cp-dest">
+      <div class="cp-dest-nom">${NOM[b]}</div><div class="cp-dest-val">${mm(D.destino_valor[b])}</div>
+      <div class="cp-dest-hue">Huecos: ${n0(D.huecos_inicio[b])} → <b>${n0(D.huecos_final[b])}</b></div></div>`).join("");
+  const mes = iso => { const [y, m] = iso.split("-"); return ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"][+m - 1] + "-" + y.slice(2); };
+  document.getElementById("nota-extra").textContent =
+    `Venta de ${mes(D.periodo_venta.desde)} a ${mes(D.periodo_venta.hasta)}; ${D.solo_san_isidro} huecos quedan solo en San Isidro a propósito.`;
+  const sel = document.getElementById("f-prov");
+  sel.innerHTML = '<option value="">Todos los proveedores</option>' +
+    D.por_proveedor.map(p => `<option value="${esc(p.proveedor)}">${esc(p.proveedor)} · ${mm(p.monto)}</option>`).join("");
+  document.getElementById("f-suc").innerHTML = '<option value="">Todas las sucursales</option>' +
+    ORD.filter(b => b !== "SI").map(b => `<option value="${b}">${NOM[b]}</option>`).join("");
+}
+
+function cargar() {
+  const t0 = Date.now();
+  fetch("/api/forecast/compra_prioritarios")
+    .then(async r => {
+      const txt = await r.text();
+      let d;
+      try { d = JSON.parse(txt); } catch (e) { throw new Error(`respuesta ${r.status} del servidor (${Math.round((Date.now() - t0) / 1000)} s)`); }
+      if (!r.ok || d.error) throw new Error(d.error || `error ${r.status}`);
+      return d;
+    })
+    .then(d => { D = d; pintarResumen(); pintar(); })
+    .catch(err => {
+      document.getElementById("t-oc").innerHTML =
+        `<tr><td colspan="14" class="cp-vacio" style="color:var(--red)">No se pudo calcular la compra: ${esc(err.message || err)}</td></tr>`;
+    });
+}
+
+document.querySelectorAll(".cp-tab").forEach(b => b.addEventListener("click", () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".cp-tab").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  document.querySelectorAll(".cp-panel").forEach(p => p.hidden = p.id !== "p-" + tab);
+  document.getElementById("f-prov").hidden = tab !== "oc";
+  document.getElementById("f-suc").hidden = !(tab === "reparto" || tab === "tras");
+}));
+["buscar", "f-prov", "f-suc"].forEach(id => document.getElementById(id).addEventListener("input", pintar));
+document.getElementById("btn-excel").addEventListener("click", () => { window.location.href = "/api/forecast/compra_prioritarios/exportar"; });
+
+const formLleg = document.getElementById("form-lleg");
+if (formLleg) formLleg.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const msg = document.getElementById("lleg-msg");
+  msg.textContent = "Subiendo…";
+  try {
+    const r = await fetch("/api/forecast/compra_prioritarios/llegadas", {method: "POST", body: new FormData(formLleg)});
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || r.status);
+    msg.textContent = `Listo: ${d.filas} llegadas de ${d.proveedor}. Recalculando…`;
+    cargar();
+  } catch (e) { msg.textContent = "No se pudo subir: " + (e.message || e); }
+});
+
+cargar();
+</script>
+{% endblock %}

@@ -72,6 +72,8 @@ if USAR_POSTGRES_ADQUISICIONES:
 # Clasificacion de productos y Sugerido de Compra (Forecast), solo Postgres (ver migrations/016)
 import data_loader_clasificacion_pg
 import data_loader_sugerido_pg
+# Compra de prioritarios (Forecast > Plan de compra), reglas del 2026-11-30 (migracion 030)
+import data_loader_compra_prioritarios_pg
 # Logistica: lee en vivo la planilla de despachos de Google Sheets
 import data_loader_logistica
 # Solicitudes de Control de Inventario (migracion 017)
@@ -386,7 +388,7 @@ def _crm_perfil():
     return {"usuario": u, "ver_todo": False, "vendedor": vendedor if en_piloto else None, "sucursales": sucursales}
 
 PREFIJOS_RESTRINGIDOS_FORECAST_DSEPULVEDA = (
-    "/forecast/plan_compra", "/api/forecast/plan_compras",
+    "/forecast/plan_compra", "/api/forecast/plan_compras", "/api/forecast/compra_prioritarios",
     "/forecast/nivel_servicio", "/api/forecast/nivel_servicio",
     "/forecast/clasificacion", "/api/forecast/clasificacion",
     "/forecast/sugerido", "/api/forecast/sugerido",
@@ -1499,12 +1501,69 @@ def api_inventario_distribucion_exportar():
         return jsonify({"error": str(e)}), 500
 
 
+# Quien puede reemplazar las llegadas programadas (plan Ascable) desde la pantalla
+USUARIOS_PLAN_LLEGADAS = {"dsepulveda@casamusa.cl"}
+
+
 @app.route("/forecast/plan_compra")
 @login_requerido
 def forecast_plan_compra():
+    """Compra de prioritarios con las reglas del 2026-11-30 (todo a San
+    Isidro, llegadas de Ascable, huecos por sucursal). La pantalla anterior
+    (nivel empresa, 2 meses) queda en /forecast/plan_compra_anterior."""
+    return render_template("forecast_compra_prioritarios.html",
+                           active="forecast_plan_compra",
+                           puede_subir_llegadas=session.get("usuario") in USUARIOS_PLAN_LLEGADAS,
+                           session_nombre=session.get("nombre"))
+
+
+@app.route("/forecast/plan_compra_anterior")
+@login_requerido
+def forecast_plan_compra_anterior():
     return render_template("forecast_plan_compra.html",
                            active="forecast_plan_compra",
                            session_nombre=session.get("nombre"))
+
+
+@app.route("/api/forecast/compra_prioritarios")
+@login_requerido
+def api_forecast_compra_prioritarios():
+    try:
+        return jsonify(data_loader_compra_prioritarios_pg.get_compra_prioritarios_pg())
+    except Exception as e:
+        app.logger.exception("compra de prioritarios")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forecast/compra_prioritarios/exportar")
+@login_requerido
+def api_forecast_compra_prioritarios_exportar():
+    try:
+        buffer = data_loader_compra_prioritarios_pg.exportar_excel_pg()
+        nombre = "Compra_prioritarios_%s.xlsx" % date.today().strftime("%Y-%m-%d")
+        return send_file(buffer, as_attachment=True, download_name=nombre,
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    except Exception as e:
+        app.logger.exception("exportar compra de prioritarios")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/forecast/compra_prioritarios/llegadas", methods=["POST"])
+@login_requerido
+def api_forecast_compra_prioritarios_llegadas():
+    if session.get("usuario") not in USUARIOS_PLAN_LLEGADAS:
+        return jsonify({"error": "Sin permiso para cambiar las llegadas programadas."}), 403
+    archivo = request.files.get("archivo")
+    proveedor = (request.form.get("proveedor") or "").strip().upper()
+    if not archivo or not proveedor:
+        return jsonify({"error": "Falta el archivo o el proveedor."}), 400
+    try:
+        return jsonify(data_loader_compra_prioritarios_pg.guardar_llegadas_excel(archivo, proveedor, session.get("usuario")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        app.logger.exception("subir llegadas programadas")
+        return jsonify({"error": str(e)}), 500
 
 
 def _familias_param():
@@ -1844,6 +1903,11 @@ def api_cron_confirmar_fecha():
         except Exception as e:
             app.logger.warning("venta sin proyectos fallo dentro del cron: %s", e)
             venta_plan = {"error": str(e)}
+        # Venta por sucursal de la Compra de Prioritarios (migracion 030)
+        try:
+            venta_plan = {"empresa": venta_plan, "sucursales": data_loader_compra_prioritarios_pg.recalcular_venta_pg()}
+        except Exception as e:
+            app.logger.warning("venta por sucursal de prioritarios fallo dentro del cron: %s", e)
         return jsonify({
             "ok": True,
             "hora_chile": ahora.strftime("%Y-%m-%d %H:%M"),
