@@ -42,6 +42,9 @@ BODEGA_DE_SUCURSAL = {"CMD": "SI", "SE": "SI", "CANAL DIGITAL": "SI", "MT": "MT"
 IMPORTADOS = {3, 7}
 ESPECIALES = {6}
 MAX_LINEAS = 200
+TIPOS_TXT = {"aprendido": "Lo aprendido", "exacto": "El código exacto", "importado": "El importado",
+             "marca": "La marca pedida", "nacional": "El nacional", "equivalente": "El equivalente",
+             "otra_linea": "Otra línea", "parecido": "La alternativa"}
 
 STOP = {"de", "la", "el", "los", "las", "con", "para", "y", "en", "un", "una", "por", "del", "al", "sin", "tipo",
         "x", "c", "s", "und", "un", "unidad", "unidades", "uds", "ud", "u", "cant", "cantidad", "item", "color",
@@ -190,22 +193,34 @@ def separar_lineas(texto):
     return out
 
 
-def interpretar_con_ia(texto):
-    """Gemini convierte el texto desordenado en lineas {cantidad, descripcion, marca, referencia}."""
+MIMES_IMAGEN = {"image/png", "image/jpeg", "image/webp", "application/pdf"}
+
+
+def interpretar_con_ia(texto, imagen=None, mime=None):
+    """Gemini convierte el requerimiento (texto desordenado y/o un pantallazo o PDF) en lineas
+    {cantidad, descripcion, marca, referencia}."""
     clave = os.environ.get("GEMINI_API_KEY")
     if not clave:
         raise RuntimeError("Falta configurar la clave de Gemini (GEMINI_API_KEY).")
     from google import genai
     from google.genai import types
-    cliente = genai.Client(api_key=clave, http_options=types.HttpOptions(timeout=40_000))
-    prompt = ("Eres asistente de una distribuidora de materiales eléctricos en Chile. Del siguiente requerimiento de un "
-              "cliente, extrae SOLO los productos pedidos. Devuelve JSON: lista de objetos con 'cantidad' (número, 1 si no "
+    cliente = genai.Client(api_key=clave, http_options=types.HttpOptions(timeout=60_000 if imagen else 40_000))
+    origen = ("De la imagen adjunta (pantallazo de WhatsApp o correo, lista escrita, foto o PDF)"
+              if imagen else "Del siguiente requerimiento")
+    prompt = (f"Eres asistente de una distribuidora de materiales eléctricos en Chile. {origen} de un "
+              "cliente, extrae SOLO los productos pedidos (ignora saludos, firmas, horas, nombres y teléfonos). "
+              "Devuelve JSON: lista de objetos con 'cantidad' (número, 1 si no "
               "se indica), 'descripcion' (el producto con sus medidas, sin la cantidad), 'marca' (si el cliente la menciona, "
               "si no null) y 'referencia' (código del fabricante si aparece, si no null). No inventes productos. "
               "Si el cliente pide varias medidas de un mismo producto en una frase (ej. 'cable negro de 4mm y 10/12 awg'), "
               "haz un objeto por medida y repite en cada uno el tipo, el color y la marca que dijo (ej. 'cable negro 4mm', "
-              "'cable negro 10 AWG', 'cable negro 12 AWG').\n\n"
-              + texto[:15000])
+              "'cable negro 10 AWG', 'cable negro 12 AWG').")
+    if texto and texto.strip():
+        prompt += ("\n\nNotas del vendedor sobre el pedido:\n" if imagen else "\n\n") + texto[:15000]
+    if imagen:
+        if mime not in MIMES_IMAGEN:
+            raise ValueError("Formato no soportado: usa PNG, JPG, WEBP o PDF.")
+        prompt = [types.Part.from_bytes(data=imagen, mime_type=mime), prompt]
     modelos = [m for m in os.environ.get("GEMINI_MODELOS_COTIZADOR",
                                           "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash").split(",") if m]
     ultimo = None
@@ -354,6 +369,10 @@ def _aprendidos(textos):
 def heredar_color(texto, lineas):
     """Si el requerimiento nombra UN solo color y una linea quedo sin color (ej. "cable negro de 4mm y
     10/12 awg" partido en tres), esa linea hereda el color. Con dos o mas colores no se adivina."""
+    # Si el cliente escribio una linea por producto, cada linea dice su propio color: el "blanco"
+    # del cable no se le pega al enchufe de la linea siguiente.
+    if len([x for x in (texto or "").splitlines() if x.strip()]) >= len(lineas):
+        return lineas
     colores = {t for t in _tokens(texto) if t in COLORES}
     if len(colores) != 1:
         return lineas
@@ -458,12 +477,40 @@ def reconocer(lineas, lista=LISTA_DEFECTO, sucursal=None):
                 break
         if not opciones and res:
             agregar(res[0][1], res[0][0], "parecido")
+        # Sugerir con stock (decision del usuario 2026-12-02): si la primera opcion no alcanza a cubrir
+        # la cantidad, se sugiere la siguiente del mismo producto que si tiene stock, y se avisa.
+        # Si ninguna tiene stock, se prueban los equivalentes declarados en obligatorios.
+        cant = float(l.get("cantidad") or 1)
+        disp = (lambda o: o["stock_suc"] or 0.0) if sucursal else (lambda o: o["stock_total"])
+        if opciones and not any(o["stock_total"] > 0 for o in opciones):
+            for o in list(opciones):
+                for e in sorted(cat["equiv"].get(o["codigo"], ())):
+                    pe = cat["P"].get(e)
+                    if pe and pe["stock"] and pe["id_procedencia"] not in ESPECIALES:
+                        agregar(e, o["score"] * 0.95, "equivalente")
+        elegida, aviso = (opciones[0] if opciones else None), None
+        # Lo que el cliente pidio explicitamente (codigo exacto, su marca, lo aprendido) se mantiene si
+        # la empresa tiene stock para cubrirlo, aunque este en otra sucursal (se traspasa).
+        explicito = elegida and elegida["tipo"] in ("exacto", "marca", "aprendido") and elegida["stock_total"] >= cant
+        if elegida and disp(elegida) < cant and not explicito:
+            # otra_linea / parecido no reemplazan a la sugerida: pueden ser otro producto
+            mismos = [o for o in opciones if o["tipo"] not in ("otra_linea", "parecido")] or opciones
+            nivel = lambda o: 3 if disp(o) >= cant else 2 if o["stock_total"] >= cant else 1 if o["stock_total"] > 0 else 0
+            mejor_o = max(mismos, key=nivel)        # max() se queda con la primera en caso de empate
+            if nivel(mejor_o) > nivel(elegida):
+                fmt = lambda v: f"{v:,.0f}".replace(",", ".")
+                motivo = ("no tiene stock" if elegida["stock_total"] <= 0 else
+                          f"no tiene stock en {sucursal}" if sucursal and disp(elegida) <= 0 else
+                          f"solo tiene {fmt(disp(elegida))}" + (f" en {sucursal}" if sucursal else ""))
+                aviso = (f"{TIPOS_TXT.get(elegida['tipo'], 'La primera opción')} ({elegida['codigo']}) {motivo}: "
+                         f"se sugiere {mejor_o['codigo']}, que sí tiene stock.")
+                elegida = mejor_o
         otras = [_ficha(c, s, lista, None, sucursal) for s, c in res[:10] if c not in usados][:6]
         mejor = max((o["score"] for o in opciones), default=0)
         conf = "alta" if mejor >= 1.0 or (opciones and opciones[0]["tipo"] == "aprendido") else \
                "media" if mejor >= 0.7 else "baja" if opciones else "sin"
         out.append({**l, "marca_detectada": marca, "opciones": opciones, "otras": otras, "confianza": conf,
-                    "elegida": opciones[0]["codigo"] if opciones else None})
+                    "elegida": elegida["codigo"] if elegida else None, "aviso": aviso})
     return {"lista": lista, "listas": LISTAS, "sucursal": sucursal, "lineas": out}
 
 

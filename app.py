@@ -1168,23 +1168,45 @@ def cotizador():
 def api_cotizador_reconocer():
     d = request.get_json(silent=True) or {}
     texto = (d.get("texto") or "")[:60000]
-    if not texto.strip():
-        return jsonify({"ok": False, "msg": "Pega el requerimiento del cliente."}), 400
+    # Pantallazo o PDF del pedido (2026-12-02): llega en base64, ya achicado en el navegador.
+    imagen, mime = None, (d.get("mime") or "").lower()
+    if d.get("imagen"):
+        import base64
+        try:
+            imagen = base64.b64decode(d["imagen"].split(",")[-1], validate=True)
+        except Exception:
+            return jsonify({"ok": False, "msg": "No se pudo leer la imagen. Vuelve a pegarla."}), 400
+        if len(imagen) > 4_000_000:
+            return jsonify({"ok": False, "msg": "La imagen pesa más de 4 MB. Recórtala o pega solo la parte del pedido."}), 400
+        if mime not in data_loader_cotizador_pg.MIMES_IMAGEN:
+            return jsonify({"ok": False, "msg": "Formato no soportado: usa PNG, JPG, WEBP o PDF."}), 400
+    if not texto.strip() and not imagen:
+        return jsonify({"ok": False, "msg": "Pega el pantallazo, la lista o el correo del cliente."}), 400
     try:
-        modelo = None
-        if d.get("ia"):
-            lineas, modelo = data_loader_cotizador_pg.interpretar_con_ia(texto)
+        modelo, aviso_ia = None, None
+        if imagen or d.get("ia"):
+            try:
+                lineas, modelo = data_loader_cotizador_pg.interpretar_con_ia(texto, imagen, mime)
+            except RuntimeError as e:
+                if imagen:
+                    raise RuntimeError(f"La IA no pudo leer la imagen ({e}). Intenta de nuevo en un rato o pega el pedido como texto.")
+                # Texto sin cuota de IA: se lee con reglas, sin perder el pedido
+                lineas = data_loader_cotizador_pg.heredar_color_continuacion(
+                    data_loader_cotizador_pg.separar_lineas(texto))
+                aviso_ia = "La IA no respondió: el pedido se leyó con reglas. Revisa las cantidades."
+            else:
+                # Solo cuando la IA partio una frase en varios productos: si el vendedor pego lineas
+                # separadas, cada linea dice su propio color y no se le agrega uno ajeno.
+                lineas = data_loader_cotizador_pg.heredar_color(texto, lineas)
         else:
             lineas = data_loader_cotizador_pg.heredar_color_continuacion(
                 data_loader_cotizador_pg.separar_lineas(texto))
-        if d.get("ia"):
-            # Solo cuando la IA partio una frase en varios productos: si el vendedor pego lineas
-            # separadas, cada linea dice su propio color y no se le agrega uno ajeno.
-            lineas = data_loader_cotizador_pg.heredar_color(texto, lineas)
         if not lineas:
-            return jsonify({"ok": False, "msg": "No encontré productos en el texto."}), 400
-        return jsonify({"ok": True, "modelo_ia": modelo,
+            return jsonify({"ok": False, "msg": "No encontré productos en lo que pegaste."}), 400
+        return jsonify({"ok": True, "modelo_ia": modelo, "aviso_ia": aviso_ia,
                         **data_loader_cotizador_pg.reconocer(lineas, d.get("lista"), d.get("sucursal"))})
+    except ValueError as e:
+        return jsonify({"ok": False, "msg": str(e)}), 400
     except RuntimeError as e:
         return jsonify({"ok": False, "msg": str(e)}), 502
     except Exception as e:

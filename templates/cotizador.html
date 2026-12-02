@@ -2,437 +2,438 @@
 
 {% block title %}Cotizador{% endblock %}
 {% block page_title %}Cotizador{% endblock %}
-{% block page_subtitle %}Elige productos, pon cantidades y copia los códigos para SAP{% endblock %}
+{% block page_subtitle %}Pega el pedido del cliente y arma la precotización con stock y precios{% endblock %}
 {% block boton_actualizar %}{% endblock %}
 
 {% block sidebar_nav %}
 <div class="nav-section-title">Cotizador</div>
-<a href="/cotizador" class="nav-item active"><span class="nav-icon">🧾</span><span class="nav-label"> Cotización rápida</span></a>
+<a href="/cotizador" class="nav-item active"><span class="nav-icon">🧾</span><span class="nav-label"> Precotización</span></a>
 {% endblock %}
 
 {% block extra_head %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800&display=swap" rel="stylesheet">
 <style>
-  .cz-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
-  .cz-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .cz-f > span { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
-  .cz-in, .cz-f input, .cz-f select { background: var(--surface2); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 12.5px; min-width: 0; }
-  .cz-btn { background: var(--accent); color: #fff; border: 0; border-radius: 9px; padding: 9px 14px; font: inherit; font-size: 13px;
-    font-weight: 700; cursor: pointer; white-space: nowrap; }
-  .cz-btn.sec { background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-weight: 600; }
-  .cz-btn.grande { padding: 12px 20px; font-size: 14px; }
-  .cz-btn:disabled { opacity: .5; cursor: default; }
-  .cz-ayuda { font-size: 11.5px; color: var(--muted2); line-height: 1.5; }
-  :is(.cz-btn, .cz-op, textarea, input, select, button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Cotizador en blanco y gris, azul marino y verde Casa Musa (2026-12-02): la pagina queda clara
+     aunque el resto de Musa360 este en oscuro. html:root gana a :root[data-theme] por especificidad. */
+  html:root, html:root[data-theme], html:root.erp[data-theme] {
+    --bg: #F2F4F7; --surface: #FFFFFF; --surface2: #F5F7FA; --border: #DDE2EA; --card-shadow: 0 1px 2px rgba(19,38,71,.05);
+    --text: #1D2939; --text-strong: #132647; --muted: #667085; --muted2: #475467; --muted-light: #344054;
+    --accent: #23801B; --accent-dark: #1B6314; --red: #B42318; --red-light: #D92D20; --green: #067647; --pos: #23801B;
+    --amber: #B54708; --amber-dark: #93370D; --warn: #A15C07; --blue: #1B5FA8; --blue-light: #3F7FC4; --blue-dark: #132647;
+    --slate: #D0D5DD; --navy: #132647; --erp-titulo: #132647; --erp-nav: #132647;
+  }
+  body { font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif; }
+  .theme-switch { display: none !important; }
+  .topbar-title { color: var(--navy); }
 
-  /* Pasos */
-  .cz-pasos { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-  .cz-paso { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border);
-    background: var(--surface); color: var(--muted2); font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
-  .cz-paso .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface2); font-size: 12px; }
-  .cz-paso[aria-current="step"] { border-color: var(--accent); color: var(--text-strong); }
-  .cz-paso[aria-current="step"] .n { background: var(--accent); color: #fff; }
-  .cz-paso:disabled { cursor: default; opacity: .6; }
-  .cz-vista { display: none; } .cz-vista.on { display: block; }
+  .cz { display: flex; flex-direction: column; gap: 16px; }
+  .cz-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--card-shadow); }
+  .cz-top { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: stretch; }
 
-  /* Paso 1: selector */
-  .cz-filtros { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr; gap: 10px; align-items: end; }
-  .cz-filtros > .cz-f:first-child { grid-column: 1 / -1; }
-  .cz-busq input { font-size: 14px !important; padding: 10px 12px !important; }
-  .cz-busq { display: flex; gap: 6px; } .cz-busq input { flex: 1; }
-  .cz-ia { background: linear-gradient(135deg, #7c3aed, #2563eb); padding: 8px 12px; font-size: 12.5px; }
-  .cz-grupo td { background: var(--surface2); font-size: 12px; color: var(--text); padding: 7px 10px !important; cursor: default; }
-  .cz-grupo td b { color: var(--text-strong); }
-  .cz-tipo { font-size: 9.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--accent); font-weight: 800; margin-right: 6px; }
-  .cz-chk { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; padding-bottom: 8px; }
-  .cz-chk input, .cz-t input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
-  .cz-barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 0 8px; flex-wrap: wrap; }
-  .cz-barra .info { font-size: 12px; color: var(--muted2); }
-  .cz-tw { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-  .cz-t { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-  .cz-t th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); font-weight: 600;
-    padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
-  .cz-t td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  .cz-t tr:last-child td { border-bottom: 0; }
-  .cz-t .r { text-align: right; white-space: nowrap; }
-  .cz-t tbody tr { cursor: pointer; }
-  .cz-t tbody tr:hover { background: var(--surface2); }
-  .cz-t tbody tr.sel { background: rgba(34,163,71,.10); }
-  .cz-t .d { color: var(--text-strong); font-weight: 600; }
-  .cz-scroll { max-height: 58vh; overflow-y: auto; }
-  .chip { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; font-weight: 700; background: var(--surface2); color: var(--muted2); border: 1px solid var(--border); white-space: nowrap; }
-  .chip.imp { background: rgba(59,130,246,.15); color: var(--blue-light); border-color: transparent; }
-  .chip.nac { background: rgba(148,163,184,.15); color: var(--muted-light); border-color: transparent; }
-  .chip.esp { background: rgba(245,158,11,.15); color: var(--amber); border-color: transparent; }
-  .chip.ok { background: rgba(34,197,94,.14); color: var(--pos); border-color: transparent; }
-  .chip.mal { background: rgba(239,68,68,.14); color: var(--red); border-color: transparent; }
-  .cz-flota { position: sticky; bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px;
-    background: var(--surface2); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
-  .cz-flota .cuenta { font-size: 13px; color: var(--text); } .cz-flota .cuenta b { font-size: 16px; color: var(--text-strong); }
-  .cz-req { margin-top: 12px; }
-  .cz-req summary { font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer; }
-  .cz-req-g { display: grid; grid-template-columns: 1fr 220px; gap: 12px; margin-top: 10px; }
-  .cz-req textarea { width: 100%; min-height: 110px; resize: vertical; background: var(--surface2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: 13px/1.5 ui-monospace, Consolas, monospace; }
-  .cz-req-b { display: flex; flex-direction: column; gap: 8px; }
+  /* Zona para pegar */
+  .cz-zona { position: relative; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .cz-drop { position: relative; flex: 1; min-height: 190px; border: 2px dashed #C4CCD8; border-radius: 12px; background: var(--surface2);
+    display: flex; flex-direction: column; transition: border-color .15s, background .15s; }
+  .cz-drop.encima { border-color: var(--accent); background: #EEF7EC; }
+  .cz-drop textarea { flex: 1; width: 100%; min-height: 150px; border: 0; background: transparent; resize: vertical; padding: 14px 16px;
+    font: inherit; font-size: 14px; line-height: 1.5; color: var(--text); outline: none; }
+  .cz-drop textarea::placeholder { color: #7A8599; }
+  .cz-img { display: none; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .cz-img.on { display: flex; }
+  .cz-img img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+  .cz-img .pdf { width: 72px; height: 72px; border-radius: 8px; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; }
+  .cz-img .info { flex: 1; min-width: 0; font-size: 13px; }
+  .cz-img .info b { display: block; color: var(--navy); }
+  .cz-img .info span { color: var(--muted); }
+  .cz-zona-pie { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .cz-zona-pie .sep { flex: 1; }
 
-  /* Paso 2: cantidades */
-  .cz-cant { width: 100px; text-align: right; font-size: 14px !important; font-weight: 700; }
-  .cz-quitar { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; }
-  .cz-quitar:hover { color: var(--red); }
-  .cz-ops { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-  .cz-op { background: var(--surface2); border: 1px solid var(--border); color: var(--muted2); border-radius: 7px; padding: 3px 7px;
-    font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-  .cz-op[aria-pressed="true"] { border-color: var(--accent); color: var(--text-strong); background: rgba(34,163,71,.14); }
-  .cz-pidio { font-size: 11.5px; color: var(--muted2); font-style: italic; margin-top: 3px; }
+  /* Ajustes y boton principal */
+  .cz-ajustes { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .cz-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .cz-f > span { font-size: 12px; font-weight: 600; color: var(--muted2); }
+  .cz-in { background: #fff; border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 13.5px; min-width: 0; width: 100%; }
+  .cz-in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(35,128,27,.12); }
+  .cz-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    border-radius: 10px; padding: 9px 15px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .cz-btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .cz-btn:disabled { opacity: .55; cursor: default; }
+  .cz-btn.sec { background: #fff; color: var(--navy); border-color: var(--border); }
+  .cz-btn.sec:hover { border-color: var(--navy); background: #fff; }
+  .cz-btn.grande { padding: 13px 18px; font-size: 15px; width: 100%; margin-top: auto; }
+  .cz-btn.chico { padding: 6px 10px; font-size: 12.5px; }
+  .cz-btn:focus-visible, .cz-in:focus-visible, .cz-quitar:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+  .cz-nota { font-size: 12px; color: var(--muted); line-height: 1.45; }
 
-  /* Paso 3: cotizacion rapida */
-  .cz-cot { max-width: 860px; margin: 0 auto; }
-  .cz-cot h2 { margin: 0; font-size: 18px; color: var(--text-strong); }
-  .cz-cot .sub { font-size: 12px; color: var(--muted2); margin-top: 2px; }
-  .cz-totales { display: grid; grid-template-columns: 1fr 150px; gap: 6px 16px; font-variant-numeric: tabular-nums; margin-top: 12px; font-size: 13.5px; }
-  .cz-totales .l { text-align: right; color: var(--muted2); } .cz-totales .v { text-align: right; color: var(--text); }
-  .cz-totales .t { font-size: 24px; font-weight: 800; color: var(--text-strong); }
-  .cz-final { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
-  .cz-vacio { color: var(--muted); font-size: 12.5px; padding: 26px; text-align: center; }
-  .cz-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--surface2); color: var(--text);
-    border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 9px; padding: 9px 14px; font-size: 12.5px; z-index: 300; display: none; }
-  .cz-toast.err { border-left-color: var(--red); }
-  @media (max-width: 1000px) { .cz-filtros { grid-template-columns: 1fr 1fr; } .cz-req-g { grid-template-columns: 1fr; } }
+  /* Resultado */
+  .cz-res { display: none; }
+  .cz-res.on { display: block; }
+  .cz-res-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px 12px; }
+  .cz-res-cab h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--navy); }
+  .cz-res-cab .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .cz-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: #E7F5EA; color: #067647; }
+  .pill.otra { background: #E8F0FA; color: #1B5FA8; }
+  .pill.parcial { background: #FEF3E2; color: #B54708; }
+  .pill.sin { background: #FDECEA; color: #B42318; }
+  .pill.nf { background: #F2F4F7; color: #475467; }
+
+  .cz-tw { overflow-x: auto; border-top: 1px solid var(--border); }
+  .cz-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cz-t thead th { background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    padding: 10px 12px; text-align: left; white-space: nowrap; border: 0; }
+  .cz-t td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; white-space: normal; }
+  .cz-t tbody tr:nth-child(even) td { background: #FAFBFC; }
+  .cz-t tbody tr:hover td { background: #F5F8FC; }
+  .cz-t .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cz-pidio { color: var(--muted2); max-width: 230px; }
+  .cz-pidio small { display: block; color: var(--muted); margin-top: 2px; }
+  .cz-prod { min-width: 300px; }
+  .cz-prod .cod { font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .cz-prod .meta { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .chip { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: #EEF1F6; color: var(--navy); }
+  .chip.imp { background: #E7F5EA; color: #067647; }
+  .cz-prod select { margin-top: 7px; max-width: 100%; font-size: 12.5px; padding: 6px 8px; }
+  .cz-aviso { margin-top: 6px; font-size: 12px; color: #93370D; background: #FEF6EE; border-radius: 7px; padding: 5px 8px; }
+  .cz-cant { width: 84px; text-align: right; }
+  .cz-stock b { color: var(--text); }
+  .cz-stock small { display: block; color: var(--muted); }
+  .cz-quitar { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  .cz-quitar:hover { color: var(--red); background: #FDECEA; }
+  .cz-buscar { position: relative; }
+  .cz-sug { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(19,38,71,.16); max-height: 320px; overflow-y: auto; padding: 4px; }
+  .cz-sug[hidden] { display: none; }
+  .cz-sug button { display: flex; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: 7px 9px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+  .cz-sug button:hover { background: var(--surface2); }
+  .cz-sug .c { font-weight: 800; color: var(--navy); width: 54px; flex: none; }
+  .cz-sug .d { flex: 1; min-width: 0; }
+  .cz-sug .s { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .cz-pie { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: end; padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+  .cz-agregar { max-width: 460px; }
+  .cz-tot { display: grid; grid-template-columns: auto auto; gap: 4px 22px; font-variant-numeric: tabular-nums; justify-content: end; font-size: 13.5px; }
+  .cz-tot .l { color: var(--muted2); text-align: right; }
+  .cz-tot .v { text-align: right; font-weight: 600; }
+  .cz-tot .t { font-size: 18px; font-weight: 800; color: var(--navy); padding-top: 4px; }
+  .cz-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 0 18px 18px; }
+  .cz-vacio { padding: 26px; text-align: center; color: var(--muted); }
+  .cz-toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 11px 18px; border-radius: 10px;
+    font-size: 13.5px; box-shadow: 0 10px 30px rgba(0,0,0,.25); display: none; z-index: 300; max-width: min(560px, 92vw); }
+  .cz-toast.err { background: var(--red); }
+  .cz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 980px) { .cz-top { grid-template-columns: minmax(0, 1fr); } .cz-pie { grid-template-columns: minmax(0, 1fr); } .cz-tot { justify-content: start; } }
+  @media (max-width: 560px) { .cz-acciones .cz-btn { flex: 1 1 45%; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="cz-pasos" role="list">
-  <button class="cz-paso" data-ir="1" aria-current="step"><span class="n">1</span> Seleccionar productos</button>
-  <button class="cz-paso" data-ir="2"><span class="n">2</span> Cantidades</button>
-  <button class="cz-paso" data-ir="3"><span class="n">3</span> Cotización</button>
-</div>
+<div class="cz">
+  <div class="cz-top">
+    <section class="cz-card cz-zona" aria-labelledby="cz-h-pegar">
+      <h2 id="cz-h-pegar" class="cz-sr">Pedido del cliente</h2>
+      <div class="cz-drop" id="drop">
+        <div class="cz-img" id="img-prev">
+          <img id="img-mini" alt="Pantallazo del pedido" hidden>
+          <div class="pdf" id="pdf-mini" hidden>PDF</div>
+          <div class="info"><b id="img-nombre">Pantallazo pegado</b><span id="img-peso">Se leerá con IA. Abajo puedes agregar notas.</span></div>
+          <button class="cz-btn sec chico" type="button" id="img-quitar">Quitar</button>
+        </div>
+        <label class="cz-sr" for="texto">Pedido del cliente: pega un pantallazo, la lista o el correo</label>
+        <textarea id="texto" spellcheck="false" placeholder="Pega aquí el pedido del cliente (Ctrl+V)&#10;&#10;• Un pantallazo de WhatsApp o del correo&#10;• Una lista: «10 cable libre de halógeno 2,5 blanco»&#10;• Filas copiadas de Excel&#10;&#10;También puedes arrastrar una imagen o un PDF."></textarea>
+      </div>
+      <div class="cz-zona-pie">
+        <button class="cz-btn sec chico" type="button" id="btn-archivo">Subir imagen o PDF</button>
+        <input type="file" id="archivo" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+        <span class="sep"></span>
+        <span>La IA lee el pedido; los precios y el stock salen de Musa360.</span>
+      </div>
+    </section>
 
-<!-- PASO 1 -->
-<section class="cz-vista on" id="v1">
-  <div class="cz-card">
-    <div class="cz-filtros">
-      <div class="cz-f"><span>Buscar o preguntar a la IA</span>
-        <div class="cz-busq"><input id="f-q" autocomplete="off" placeholder="Código, descripción o la pregunta del cliente: ¿tienes cable negro 4mm y 10/12 awg?">
-          <button class="cz-btn cz-ia" id="btn-asis" title="La IA interpreta lo que pidió el cliente y marca los productos">✨ Asistente IA</button></div></div>
-      <label class="cz-f"><span>Familia</span><select id="f-fam"><option value="">Todas</option></select></label>
-      <label class="cz-f"><span>Subfamilia</span><select id="f-sub"><option value="">Todas</option></select></label>
-      <label class="cz-f"><span>Marca</span><select id="f-marca"><option value="">Todas</option></select></label>
-      <label class="cz-f"><span>Stock de</span><select id="sucursal">
+    <section class="cz-card cz-ajustes" aria-label="Datos de la precotización">
+      <label class="cz-f"><span>Cliente</span><input class="cz-in" id="cliente" maxlength="120" placeholder="Nombre o empresa (opcional)"></label>
+      <label class="cz-f"><span>Stock de</span><select class="cz-in" id="sucursal">
         <option value="">Todas las sucursales</option>
         {% for s in sucursales %}<option value="{{ s }}" {% if s == sucursal_defecto %}selected{% endif %}>{{ s }}</option>{% endfor %}
       </select></label>
-    </div>
-    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      <label class="cz-chk"><input type="checkbox" id="f-stock"> Solo con stock</label>
-      <label class="cz-f" style="flex-direction:row;align-items:center;gap:8px"><span>Lista de precios</span><select id="lista">
+      <label class="cz-f"><span>Lista de precios</span><select class="cz-in" id="lista">
         {% for k, n in listas.items() %}<option value="{{ k }}" {% if k == lista_defecto %}selected{% endif %}>{{ n }}</option>{% endfor %}
       </select></label>
+      <button class="cz-btn grande" type="button" id="btn-armar">Armar precotización</button>
+      <div class="cz-nota">Sugiere importado, luego la marca pedida y luego nacional, siempre con stock. Sin costos ni márgenes.</div>
+    </section>
+  </div>
+
+  <section class="cz-card cz-res" id="res" aria-labelledby="cz-h-res">
+    <div class="cz-res-cab">
+      <div><h2 id="cz-h-res">Precotización</h2><div class="sub" id="res-sub"></div></div>
+      <div class="cz-chips" id="res-chips"></div>
     </div>
-  </div>
-
-  <div class="cz-barra"><span class="info" id="info">Elige una familia o una marca, o escribe qué buscas.</span></div>
-  <div class="cz-tw cz-scroll">
-    <table class="cz-t">
-      <thead><tr><th></th><th>Código</th><th>Producto</th><th>Marca</th><th>Procedencia</th><th class="r">Stock</th><th class="r">Precio</th></tr></thead>
-      <tbody id="catalogo"></tbody>
-    </table>
-  </div>
-
-  <details class="cz-card cz-req">
-    <summary>📩 ¿El cliente mandó una lista? Pégala y Musa360 marca los productos por ti</summary>
-    <div class="cz-req-g">
-      <textarea id="texto" spellcheck="false" placeholder="Pega el requerimiento: una línea por producto, filas de Excel o el correo completo."></textarea>
-      <div class="cz-req-b">
-        <button class="cz-btn" id="btn-rec">Reconocer y seleccionar</button>
-        <button class="cz-btn sec" id="btn-ia">✨ Interpretar con IA</button>
-        <div class="cz-ayuda">Sugiere importado primero, luego la marca pedida y luego nacional. Trae también las cantidades del cliente.</div>
-      </div>
-    </div>
-  </details>
-
-  <div class="cz-flota">
-    <span class="cuenta"><b id="n-sel">0</b> productos seleccionados</span>
-    <button class="cz-btn" id="a-paso2" disabled>Siguiente: cantidades →</button>
-  </div>
-</section>
-
-<!-- PASO 2 -->
-<section class="cz-vista" id="v2">
-  <div class="cz-tw">
-    <table class="cz-t">
-      <thead><tr><th>Código</th><th>Producto</th><th class="r">Stock</th><th class="r">Precio unit.</th><th class="r">Cantidad</th><th class="r">Total</th><th></th></tr></thead>
-      <tbody id="cantidades"></tbody>
-    </table>
-  </div>
-  <div class="cz-flota">
-    <button class="cz-btn sec" data-ir="1">← Agregar más productos</button>
-    <span class="cuenta">Neto <b id="neto2">$0</b></span>
-    <button class="cz-btn" id="a-paso3">Ver cotización →</button>
-  </div>
-</section>
-
-<!-- PASO 3 -->
-<section class="cz-vista" id="v3">
-  <div class="cz-card cz-cot">
-    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap">
-      <div><h2>Cotización rápida</h2><div class="sub" id="cot-sub"></div></div>
-      <label class="cz-f" style="min-width:240px"><span>Cliente</span><input id="cliente" maxlength="120" placeholder="Nombre del cliente (opcional)"></label>
-    </div>
-    <div class="cz-tw" style="margin-top:12px">
+    <div class="cz-tw">
       <table class="cz-t">
-        <thead><tr><th>Código</th><th>Producto</th><th class="r">Cantidad</th><th class="r">Precio unit.</th><th class="r">Total</th></tr></thead>
-        <tbody id="resumen"></tbody>
+        <thead><tr><th>Pidió el cliente</th><th>Producto sugerido</th><th class="r">Cantidad</th><th class="r">Stock</th><th>Estado</th><th class="r">Precio unit.</th><th class="r">Total</th><th><span class="cz-sr">Quitar</span></th></tr></thead>
+        <tbody id="filas"></tbody>
       </table>
     </div>
-    <div class="cz-totales">
-      <span class="l">Neto</span><span class="v" id="t-neto">$0</span>
-      <span class="l">IVA 19%</span><span class="v" id="t-iva">$0</span>
-      <span class="l t">Total</span><span class="v t" id="t-total">$0</span>
+    <div class="cz-pie">
+      <div class="cz-f cz-agregar cz-buscar">
+        <span>Agregar producto</span>
+        <input class="cz-in" id="agregar" autocomplete="off" placeholder="Código, referencia o descripción">
+        <div class="cz-sug" id="agregar-sug" hidden></div>
+      </div>
+      <div class="cz-tot">
+        <span class="l">Neto</span><span class="v" id="t-neto">$0</span>
+        <span class="l">IVA 19%</span><span class="v" id="t-iva">$0</span>
+        <span class="l t">Total</span><span class="v t" id="t-total">$0</span>
+      </div>
     </div>
-    <div class="cz-final">
-      <button class="cz-btn sec" data-ir="2">← Volver a editar</button>
-      <button class="cz-btn sec" id="btn-excel">⬇ Excel</button>
-      <button class="cz-btn sec" id="btn-nueva">Nueva cotización</button>
-      <button class="cz-btn grande" id="btn-copiar">📋 Copiar códigos para SAP</button>
+    <div class="cz-acciones">
+      <button class="cz-btn sec" type="button" id="btn-nueva">Nueva</button>
+      <button class="cz-btn sec" type="button" id="btn-excel">Excel</button>
+      <button class="cz-btn sec" type="button" id="btn-copiar">Copiar códigos para SAP</button>
+      <button class="cz-btn" type="button" id="btn-pdf">Descargar PDF</button>
     </div>
-    <p class="cz-ayuda" style="text-align:right;margin-top:8px">Pega los códigos en la grilla de SAP para generar la cotización. Precios de la lista de SAP elegida (netos).</p>
-  </div>
-</section>
+  </section>
+</div>
 <div class="cz-toast" id="toast" role="status" aria-live="polite"></div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
 (() => {
-const TIPO = {aprendido: 'Aprendido', exacto: 'Código exacto', importado: 'Importado', marca: 'Marca pedida', nacional: 'Nacional', otra_linea: 'Otra línea', parecido: 'Alternativa'};
-const CLAVE = 'musa360_cotizador_v3';
+const TIPO = {aprendido: 'Aprendido', exacto: 'Código exacto', importado: 'Importado', marca: 'Marca pedida', nacional: 'Nacional',
+              equivalente: 'Equivalente', otra_linea: 'Otra línea', parecido: 'Alternativa', manual: 'Agregado'};
+const CLAVE = 'musa360_precotizacion_v1';
+const VENDEDOR = {{ (session_nombre or '') | tojson }};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const pesos = v => '$' + Math.round(v || 0).toLocaleString('es-CL');
 const num = v => (+v || 0).toLocaleString('es-CL', {maximumFractionDigits: 2});
 const suc = () => $('sucursal').value, lista = () => $('lista').value;
-let SEL = [];          // [{ficha, cantidad, texto?, opciones?, tocada?}] en el orden en que se eligieron
-let CAT = [];          // resultados visibles del catalogo
-let FILTROS = {familias: [], marcas: []};
+let LINEAS = [];      // [{texto, cantidad, ficha, opciones, aviso, tocada}]
+let IMG = null;       // {b64, mime, nombre}
+
+// El logo del menu de siempre es blanco: aqui el fondo es claro.
+const logo = document.querySelector('.sidebar-logo img'); if (logo) logo.src = '/static/img/logo-light.png';
 
 function toast(t, err) {
   const e = $('toast'); e.textContent = t; e.className = 'cz-toast' + (err ? ' err' : ''); e.style.display = 'block';
-  clearTimeout(toast.t); toast.t = setTimeout(() => { e.style.display = 'none'; }, 3500);
+  clearTimeout(toast.t); toast.t = setTimeout(() => { e.style.display = 'none'; }, err ? 6000 : 3500);
 }
 async function api(url, body) {
   const r = await fetch(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : undefined);
-  const j = await r.json().catch(() => ({ok: false, msg: 'Respuesta inválida del servidor.'}));
+  const j = await r.json().catch(() => ({ok: false, msg: r.status === 413 ? 'La imagen es muy pesada. Recórtala.' : 'Respuesta inválida del servidor.'}));
   if (!j.ok) throw new Error(j.msg || 'Error');
   return j;
 }
-function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({SEL, cliente: $('cliente').value})); } catch (e) {} }
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify({LINEAS, cliente: $('cliente').value})); } catch (e) {} }
 function restaurar() {
-  try { const b = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (b && Array.isArray(b.SEL)) { SEL = b.SEL; $('cliente').value = b.cliente || ''; } } catch (e) {}
+  try { const b = JSON.parse(localStorage.getItem(CLAVE) || 'null'); if (b && Array.isArray(b.LINEAS)) { LINEAS = b.LINEAS; $('cliente').value = b.cliente || ''; } } catch (e) {}
 }
-const proc = f => `<span class="chip ${f.procedencia === 'Importado' ? 'imp' : f.procedencia === 'Especial' ? 'esp' : 'nac'}">${esc(f.procedencia)}</span>`;
-function stockCelda(f) {
-  if (suc()) { const v = (f.stock || {})[suc()] || 0; return `<span class="chip ${v > 0 ? 'ok' : 'mal'}">${esc(suc())} ${num(v)}</span><div class="cz-ayuda">total ${num(f.stock_total)}</div>`; }
-  return `<span class="chip ${f.stock_total > 0 ? 'ok' : 'mal'}">${num(f.stock_total)}</span>`;
-}
-const idx = cod => SEL.findIndex(s => s.ficha.codigo === cod);
 
-// ── Pasos ──
-function ir(n) {
-  if (n >= 2 && !SEL.length) return toast('Primero selecciona al menos un producto.', true);
-  document.querySelectorAll('.cz-vista').forEach(v => v.classList.toggle('on', v.id === 'v' + n));
-  document.querySelectorAll('.cz-paso').forEach(p => p.toggleAttribute('aria-current', +p.dataset.ir === n));
-  document.querySelectorAll('.cz-paso').forEach(p => { if (+p.dataset.ir === n) p.setAttribute('aria-current', 'step'); });
-  if (n === 2) pintarCantidades();
-  if (n === 3) pintarResumen();
-  window.scrollTo({top: 0, behavior: 'smooth'});
+// ── Pegar / arrastrar / subir el pedido ──
+function quitarImagen() {
+  IMG = null; $('img-prev').classList.remove('on'); $('img-mini').hidden = true; $('pdf-mini').hidden = true;
+  $('texto').placeholder = $('texto').dataset.ph || $('texto').placeholder;
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) ir(+b.dataset.ir); });
-$('a-paso2').onclick = () => ir(2);
-$('a-paso3').onclick = () => ir(3);
-
-// ── Paso 1: selector ──
-async function cargarFiltros() {
+$('texto').dataset.ph = $('texto').placeholder;
+$('img-quitar').onclick = quitarImagen;
+// Las imagenes se achican en el navegador (max 2000 px) antes de mandarlas: menos de 4 MB y mas rapido.
+function achicar(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.88));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No se pudo abrir la imagen.')); };
+    im.src = url;
+  });
+}
+const leerArchivo = file => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(r.error); r.readAsDataURL(file); });
+async function tomarArchivo(file) {
+  if (!file) return;
   try {
-    FILTROS = await api('/api/cotizador/filtros');
-    $('f-fam').innerHTML = '<option value="">Todas</option>' + FILTROS.familias.map(f => `<option>${esc(f.familia)}</option>`).join('');
-    $('f-marca').innerHTML = '<option value="">Todas</option>' + FILTROS.marcas.map(m => `<option>${esc(m)}</option>`).join('');
+    if (file.type === 'application/pdf') {
+      if (file.size > 3.5e6) return toast('El PDF pesa más de 3,5 MB. Envía solo las páginas del pedido.', true);
+      const d = await leerArchivo(file);
+      IMG = {b64: d.split(',')[1], mime: 'application/pdf', nombre: file.name || 'pedido.pdf'};
+      $('img-mini').hidden = true; $('pdf-mini').hidden = false;
+    } else if (/^image\//.test(file.type)) {
+      const d = await achicar(file);
+      IMG = {b64: d.split(',')[1], mime: 'image/jpeg', nombre: file.name && file.name !== 'image.png' ? file.name : 'Pantallazo pegado'};
+      $('img-mini').src = d; $('img-mini').hidden = false; $('pdf-mini').hidden = true;
+    } else return toast('Formato no soportado: usa una imagen (PNG, JPG) o un PDF.', true);
+    $('img-nombre').textContent = IMG.nombre;
+    $('img-peso').textContent = 'Se leerá con IA. Abajo puedes agregar notas (opcional).';
+    $('img-prev').classList.add('on');
+    $('texto').placeholder = 'Notas para la IA (opcional): «son para la obra de Ñuñoa», «el cable es blanco»…';
+    $('btn-armar').focus();
   } catch (e) { toast(e.message, true); }
 }
-$('f-fam').onchange = () => {
-  const f = FILTROS.familias.find(x => x.familia === $('f-fam').value);
-  $('f-sub').innerHTML = '<option value="">Todas</option>' + (f ? f.subfamilias.map(s => `<option>${esc(s)}</option>`).join('') : '');
-  buscarCatalogo();
+document.addEventListener('paste', e => {
+  const f = [...(e.clipboardData?.files || [])].find(x => /^image\/|application\/pdf/.test(x.type));
+  if (f) { e.preventDefault(); tomarArchivo(f); }
+});
+$('btn-archivo').onclick = () => $('archivo').click();
+$('archivo').onchange = () => { tomarArchivo($('archivo').files[0]); $('archivo').value = ''; };
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('encima'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('encima'); }));
+drop.addEventListener('drop', e => tomarArchivo(e.dataTransfer.files[0]));
+
+// ── Armar ──
+$('btn-armar').onclick = async () => {
+  const texto = $('texto').value.trim();
+  if (!texto && !IMG) { $('texto').focus(); return toast('Pega primero el pantallazo, la lista o el correo del cliente.', true); }
+  const b = $('btn-armar'); b.disabled = true; b.textContent = IMG ? 'Leyendo el pantallazo…' : 'Leyendo el pedido…';
+  try {
+    const r = await api('/api/cotizador/reconocer', {texto, ia: true, imagen: IMG ? IMG.b64 : null, mime: IMG ? IMG.mime : null,
+                                                     lista: lista(), sucursal: suc()});
+    const nuevas = r.lineas.map(l => ({texto: l.descripcion, cantidad: l.cantidad, cantidad_detectada: l.cantidad_detectada,
+      opciones: l.opciones, ficha: l.opciones.find(o => o.codigo === l.elegida) || null, aviso: l.aviso || null, confianza: l.confianza}));
+    if (LINEAS.length && !confirm(`Ya hay ${LINEAS.length} líneas en la precotización. ¿Agregar estas ${nuevas.length}? (Cancelar = reemplazarlas)`)) LINEAS = [];
+    LINEAS = LINEAS.concat(nuevas);
+    $('texto').value = ''; quitarImagen();
+    pintar(); guardar();
+    $('res').scrollIntoView({behavior: 'smooth', block: 'start'});
+    const nf = nuevas.filter(l => !l.ficha).length;
+    toast(r.aviso_ia || `${nuevas.length} productos leídos${nf ? `, ${nf} sin encontrar: búscalos en su fila` : ''}.`, !!r.aviso_ia);
+  } catch (e) { toast(e.message, true); }
+  finally { b.disabled = false; b.textContent = 'Armar precotización'; }
 };
-let tCat;
-async function buscarCatalogo() {
-  const p = new URLSearchParams({q: $('f-q').value.trim(), familia: $('f-fam').value, subfamilia: $('f-sub').value, marca: $('f-marca').value,
-                                 solo_stock: $('f-stock').checked ? '1' : '', sucursal: suc(), lista: lista()});
-  $('info').textContent = 'Buscando…';
-  try {
-    const r = await api('/api/cotizador/catalogo?' + p);
-    CAT = r.productos;
-    $('info').textContent = r.msg || (r.total > CAT.length ? `Mostrando ${CAT.length} de ${r.total}. Afina con filtros o búsqueda.` : `${r.total} productos.`);
-    pintarCatalogo();
-  } catch (e) { $('info').textContent = e.message; }
-}
-function pintarCatalogo() {
-  $('catalogo').innerHTML = CAT.map(f => `<tr class="${idx(f.codigo) >= 0 ? 'sel' : ''}" data-cod="${f.codigo}">
-      <td><input type="checkbox" ${idx(f.codigo) >= 0 ? 'checked' : ''} aria-label="Seleccionar ${f.codigo}"></td>
-      <td>${f.codigo}</td><td class="d">${esc(f.descripcion)}</td><td>${esc(f.marca || '')}</td><td>${proc(f)}</td>
-      <td class="r">${stockCelda(f)}</td><td class="r">${pesos(f.precio)}</td></tr>`).join('')
-    || `<tr><td colspan="7" class="cz-vacio">${CAT.length ? '' : 'Sin productos para mostrar.'}</td></tr>`;
-  contar();
-}
-$('catalogo').addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-cod]'); if (!tr) return;
-  const cod = +tr.dataset.cod, f = CAT.find(x => x.codigo === cod), i = idx(cod);
-  const g = tr.dataset.grupo !== undefined ? GRUPOS[tr.dataset.grupo] : null;     // fila del asistente
-  if (i >= 0) SEL.splice(i, 1);
-  else SEL.push(g ? {ficha: f, cantidad: g.cantidad, texto: g.descripcion, opciones: g.opciones, confianza: g.confianza, tocada: true}
-                  : {ficha: f, cantidad: 1});
-  tr.classList.toggle('sel', i < 0); tr.querySelector('input').checked = i < 0;
-  contar(); guardar();
-});
-function contar() { $('n-sel').textContent = SEL.length; $('a-paso2').disabled = !SEL.length; }
-['f-sub', 'f-marca', 'f-stock'].forEach(id => $(id).addEventListener('change', buscarCatalogo));
-// Una pregunta o frase del cliente ("¿tienes cable negro 4mm y 10/12 awg?") va al asistente de IA;
-// un codigo o unas pocas palabras, al buscador normal.
-const esPregunta = t => /[?¿]/.test(t) || /\s(y|e|mas|más|tambien|también)\s/i.test(t) || t.split(/\s+/).length >= 7 || /\r|\n/.test(t);
-$('f-q').addEventListener('input', () => { clearTimeout(tCat); if (!esPregunta($('f-q').value)) tCat = setTimeout(buscarCatalogo, 350); });
-$('f-q').addEventListener('keydown', e => {
-  if (e.key !== 'Enter') return;
-  e.preventDefault(); clearTimeout(tCat);
-  if (esPregunta($('f-q').value)) asistente($('f-q').value); else buscarCatalogo();
-});
-$('btn-asis').onclick = () => asistente($('f-q').value);
 
-// Asistente: interpreta el texto, muestra por cada cosa pedida sus opciones y deja marcada la recomendada.
-async function asistente(texto, origenBtn) {
-  texto = (texto || '').trim();
-  if (!texto) return toast('Escribe lo que pide el cliente o pega su lista.', true);
-  const b = origenBtn || $('btn-asis'), txt = b.textContent;
-  b.disabled = true; b.textContent = '✨ Pensando…'; $('info').textContent = 'El asistente está leyendo el requerimiento…';
-  let r, conIA = true;
-  try { r = await api('/api/cotizador/reconocer', {texto, ia: true, lista: lista(), sucursal: suc()}); }
-  catch (e) {           // sin cuota de IA o error: se lee con reglas, sin perder el pedido
-    conIA = false;
-    try { r = await api('/api/cotizador/reconocer', {texto, ia: false, lista: lista(), sucursal: suc()}); }
-    catch (e2) { b.disabled = false; b.textContent = txt; $('info').textContent = e2.message; return toast(e2.message, true); }
-  }
-  b.disabled = false; b.textContent = txt;
-  CAT = []; const filas = []; let marcadas = 0;
-  r.lineas.forEach((l, k) => {
-    const ops = l.opciones.concat((l.otras || []).slice(0, 3).map(o => ({...o, tipo: 'parecido'})));
-    filas.push(`<tr class="cz-grupo"><td colspan="7">🔎 Pidió: <b>«${esc(l.descripcion)}»</b> · cantidad ${num(l.cantidad)}${l.cantidad_detectada === false ? ' (revisar)' : ''}${l.marca_detectada ? ' · marca ' + esc(l.marca_detectada) : ''}${ops.length ? '' : ' · <span style="color:var(--red)">no encontré este producto: búscalo arriba</span>'}</td></tr>`);
-    ops.forEach(o => {
-      CAT.push(o);
-      filas.push(`<tr class="${idx(o.codigo) >= 0 ? 'sel' : ''}" data-cod="${o.codigo}" data-grupo="${k}">
-        <td><input type="checkbox" ${idx(o.codigo) >= 0 ? 'checked' : ''} aria-label="Seleccionar ${o.codigo}"></td>
-        <td>${o.codigo}</td><td class="d"><span class="cz-tipo">${TIPO[o.tipo] || ''}</span>${esc(o.descripcion)}</td><td>${esc(o.marca || '')}</td><td>${proc(o)}</td>
-        <td class="r">${stockCelda(o)}</td><td class="r">${pesos(o.precio)}</td></tr>`);
-    });
-    // La recomendada (primera opcion) queda marcada con la cantidad que pidio el cliente.
-    const f = l.opciones.find(o => o.codigo === l.elegida);
-    if (f && idx(f.codigo) < 0) {
-      SEL.push({ficha: f, cantidad: l.cantidad, texto: l.descripcion, opciones: l.opciones, confianza: l.confianza});
-      marcadas++;
-    }
-  });
-  GRUPOS = Object.fromEntries(r.lineas.map((l, k) => [k, l]));
-  $('catalogo').innerHTML = filas.join('') || '<tr><td colspan="7" class="cz-vacio">No encontré productos en el texto.</td></tr>';
-  document.querySelectorAll('#catalogo tr[data-cod]').forEach(tr => {
-    const sel = idx(+tr.dataset.cod) >= 0; tr.classList.toggle('sel', sel); tr.querySelector('input').checked = sel;
-  });
-  $('info').textContent = `${conIA ? 'Asistente IA' : 'Lectura sin IA (cuota agotada)'}: ${r.lineas.length} productos pedidos, ${marcadas} recomendados ya marcados. Cambia la marca si prefieres otra opción.`;
-  contar(); guardar();
+// ── Tabla ──
+function disponible(f) { return suc() ? ((f.stock || {})[suc()] || 0) : (f.stock_total || 0); }
+function estado(l) {
+  if (!l.ficha) return {cls: 'nf', txt: 'No encontrado'};
+  const c = +l.cantidad || 0, d = disponible(l.ficha), t = l.ficha.stock_total || 0;
+  if (d >= c && c > 0) return {cls: 'ok', txt: 'Con stock'};
+  if (suc() && t >= c && c > 0) return {cls: 'otra', txt: 'En otra sucursal'};
+  if (d > 0 || t > 0) return {cls: 'parcial', txt: 'Stock parcial'};
+  return {cls: 'sin', txt: 'Sin stock'};
 }
-let GRUPOS = {};
-
-// Requerimiento del cliente: marca los productos reconocidos con su cantidad
-async function reconocer(ia) {
-  const texto = $('texto').value;
-  if (!texto.trim()) return toast('Pega primero el requerimiento del cliente.', true);
-  const b1 = $('btn-rec'), b2 = $('btn-ia');
-  b1.disabled = b2.disabled = true; (ia ? b2 : b1).textContent = ia ? '✨ Leyendo con IA…' : 'Reconociendo…';
-  try {
-    const r = await api('/api/cotizador/reconocer', {texto, ia, lista: lista(), sucursal: suc()});
-    let n = 0, sin = 0;
-    r.lineas.forEach(l => {
-      const f = l.opciones.find(o => o.codigo === l.elegida);
-      if (!f) { sin++; return; }
-      const i = idx(f.codigo);
-      if (i >= 0) SEL[i].cantidad += l.cantidad;
-      else SEL.push({ficha: f, cantidad: l.cantidad, texto: l.descripcion, opciones: l.opciones, confianza: l.confianza});
-      n++;
-    });
-    contar(); guardar(); pintarCatalogo();
-    $('texto').value = '';
-    toast(`${n} productos seleccionados${sin ? `, ${sin} sin reconocer (búscalos arriba)` : ''}. Revisa en Cantidades.`);
-    if (n) ir(2);
-  } catch (e) { toast(e.message, true); }
-  finally { b1.disabled = b2.disabled = false; b1.textContent = 'Reconocer y seleccionar'; b2.textContent = '✨ Interpretar con IA'; }
+const proc = f => `<span class="chip ${f.procedencia === 'Importado' ? 'imp' : ''}">${esc(f.procedencia)}</span>`;
+function opcionesHtml(l, i) {
+  const ops = (l.opciones || []);
+  if (ops.length < 2) return '';
+  return `<label class="cz-sr" for="op-${i}">Otras opciones</label><select class="cz-in" id="op-${i}" data-op="${i}">` + ops.map(o =>
+    `<option value="${o.codigo}" ${l.ficha && o.codigo === l.ficha.codigo ? 'selected' : ''}>${esc(TIPO[o.tipo] || 'Opción')} · ${o.codigo} · ${esc(o.descripcion).slice(0, 60)} · stock ${num(disponible(o))}</option>`).join('') + '</select>';
 }
-$('btn-rec').onclick = () => reconocer(false);
-$('btn-ia').onclick = () => { const t = $('texto').value; if (!t.trim()) return toast('Pega primero la lista del cliente.', true); $('texto').value = ''; asistente(t, $('btn-ia')); };
-
-// ── Paso 2: cantidades ──
-function pintarCantidades() {
-  $('cantidades').innerHTML = SEL.map((s, i) => {
-    const f = s.ficha;
-    const caja = f.embalaje > 1 && s.cantidad % f.embalaje !== 0 ? ` <span class="chip esp">embalaje de ${num(f.embalaje)}</span>` : '';
-    const ops = s.opciones && s.opciones.length > 1 ? `<div class="cz-ops">${s.opciones.map(o =>
-      `<button class="cz-op" data-op="${o.codigo}" aria-pressed="${o.codigo === f.codigo}"><b style="font-size:9.5px;text-transform:uppercase">${TIPO[o.tipo] || ''}</b> ${o.codigo}</button>`).join('')}</div>` : '';
-    return `<tr data-i="${i}">
-      <td>${f.codigo}</td>
-      <td><div class="d">${esc(f.descripcion)}</div><div class="cz-ayuda">${esc(f.marca || '')} ${proc(f)}${caja}</div>
-        ${s.texto ? `<div class="cz-pidio">Pidió: «${esc(s.texto)}»</div>${ops}` : ''}</td>
-      <td class="r">${stockCelda(f)}</td>
-      <td class="r">${pesos(f.precio)}</td>
-      <td class="r"><input class="cz-in cz-cant" type="number" min="0" step="any" value="${s.cantidad}" aria-label="Cantidad ${f.codigo}"></td>
-      <td class="r"><b>${pesos(s.cantidad * f.precio)}</b></td>
-      <td><button class="cz-quitar" title="Quitar" aria-label="Quitar ${f.codigo}">✕</button></td></tr>`;
-  }).join('') || '<tr><td colspan="7" class="cz-vacio">No hay productos seleccionados.</td></tr>';
-  $('neto2').textContent = pesos(neto());
+function pintar() {
+  $('res').classList.toggle('on', LINEAS.length > 0);
+  $('filas').innerHTML = LINEAS.map((l, i) => {
+    const f = l.ficha, e = estado(l);
+    const pidio = `<td class="cz-pidio">${esc(l.texto)}${l.cantidad_detectada === false ? '<small>cantidad no indicada: revisar</small>' : ''}</td>`;
+    if (!f) return `<tr data-i="${i}">${pidio}
+      <td class="cz-prod"><div class="cz-buscar"><label class="cz-sr" for="bq-${i}">Buscar producto</label>
+        <input class="cz-in" id="bq-${i}" data-bq="${i}" autocomplete="off" placeholder="No lo encontré: busca el producto…" value="">
+        <div class="cz-sug" hidden></div></div></td>
+      <td class="r"><input class="cz-in cz-cant" type="number" min="0" step="any" value="${l.cantidad}" aria-label="Cantidad"></td>
+      <td></td><td><span class="pill ${e.cls}">${e.txt}</span></td><td></td><td></td>
+      <td><button class="cz-quitar" type="button" aria-label="Quitar línea">✕</button></td></tr>`;
+    const caja = f.embalaje > 1 && (+l.cantidad % f.embalaje) !== 0 ? `<span class="chip">embalaje ${num(f.embalaje)}</span>` : '';
+    return `<tr data-i="${i}">${pidio}
+      <td class="cz-prod"><div><span class="cod">${f.codigo}</span>${esc(f.descripcion)}</div>
+        <div class="meta">${esc(f.marca || '')} ${proc(f)} ${caja}</div>
+        ${opcionesHtml(l, i)}
+        ${l.confianza === 'baja' && !l.tocada ? '<div class="cz-aviso">Coincidencia baja: revisa que sea lo que pidió el cliente, o búscalo abajo en «Agregar producto».</div>' : ''}
+        ${l.aviso ? `<div class="cz-aviso">${esc(l.aviso)}</div>` : ''}</td>
+      <td class="r"><input class="cz-in cz-cant" type="number" min="0" step="any" value="${l.cantidad}" aria-label="Cantidad ${f.codigo}"></td>
+      <td class="r cz-stock"><b>${num(disponible(f))}</b>${suc() ? `<small>${esc(suc())} · total ${num(f.stock_total)}</small>` : '<small>todas</small>'}</td>
+      <td><span class="pill ${e.cls}">${e.txt}</span></td>
+      <td class="r">${f.precio > 0 ? pesos(f.precio) : '<span class="pill sin">Sin precio</span>'}</td>
+      <td class="r"><b>${f.precio > 0 ? pesos((+l.cantidad || 0) * f.precio) : '—'}</b></td>
+      <td><button class="cz-quitar" type="button" aria-label="Quitar ${f.codigo}">✕</button></td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="cz-vacio">Sin líneas.</td></tr>';
+  totales();
 }
-const neto = () => SEL.reduce((t, s) => t + (+s.cantidad || 0) * s.ficha.precio, 0);
-$('cantidades').addEventListener('change', e => {
-  const tr = e.target.closest('tr[data-i]'); if (!tr || !e.target.matches('.cz-cant')) return;
-  SEL[+tr.dataset.i].cantidad = Math.max(0, +e.target.value || 0);
-  guardar(); pintarCantidades();
-  const sig = document.querySelector(`#cantidades tr[data-i="${+tr.dataset.i + 1}"] .cz-cant`); if (sig) sig.focus();
-});
-$('cantidades').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.cz-cant')) { e.preventDefault(); e.target.blur(); } });
-$('cantidades').addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
-  const s = SEL[+tr.dataset.i];
-  if (e.target.closest('.cz-quitar')) { SEL.splice(+tr.dataset.i, 1); guardar(); pintarCantidades(); contar(); return; }
-  const b = e.target.closest('[data-op]');
-  if (b) { const o = s.opciones.find(x => x.codigo === +b.dataset.op); if (o) { s.ficha = o; s.tocada = true; guardar(); pintarCantidades(); } }
-});
-
-// ── Paso 3: cotizacion rapida ──
-function pintarResumen() {
-  const lineas = SEL.filter(s => +s.cantidad > 0);
-  $('resumen').innerHTML = lineas.map(s => `<tr><td>${s.ficha.codigo}</td><td>${esc(s.ficha.descripcion)}</td>
-      <td class="r">${num(s.cantidad)}</td><td class="r">${pesos(s.ficha.precio)}</td><td class="r"><b>${pesos(s.cantidad * s.ficha.precio)}</b></td></tr>`).join('');
+function totales() {
   const n = neto();
   $('t-neto').textContent = pesos(n); $('t-iva').textContent = pesos(n * 0.19); $('t-total').textContent = pesos(n * 1.19);
-  const sinStock = lineas.filter(s => suc() ? !((s.ficha.stock || {})[suc()] > 0) : !(s.ficha.stock_total > 0)).length;
-  $('cot-sub').textContent = `${lineas.length} productos · ${$('lista').selectedOptions[0].text}${suc() ? ' · stock ' + suc() : ''}${sinStock ? ` · ${sinStock} sin stock` : ''}`;
+  const cuenta = {ok: 0, otra: 0, parcial: 0, sin: 0, nf: 0};
+  LINEAS.forEach(l => cuenta[estado(l).cls]++);
+  const N = {ok: 'con stock', otra: 'en otra sucursal', parcial: 'parcial', sin: 'sin stock', nf: 'no encontrado'};
+  $('res-chips').innerHTML = Object.entries(cuenta).filter(([, v]) => v).map(([k, v]) => `<span class="pill ${k}">${v} ${N[k]}</span>`).join('');
+  $('res-sub').textContent = `${LINEAS.length} líneas · ${$('lista').selectedOptions[0].text} · stock ${suc() || 'de todas las sucursales'}`;
 }
+const neto = () => LINEAS.reduce((t, l) => t + (l.ficha ? (+l.cantidad || 0) * l.ficha.precio : 0), 0);
+
+$('filas').addEventListener('change', e => {
+  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  const l = LINEAS[+tr.dataset.i];
+  if (e.target.matches('.cz-cant')) { l.cantidad = Math.max(0, +e.target.value || 0); l.cantidad_detectada = true; }
+  if (e.target.matches('[data-op]')) {
+    const o = l.opciones.find(x => x.codigo === +e.target.value);
+    if (o) { l.ficha = o; l.tocada = true; l.aviso = null; }
+  }
+  guardar(); pintar();
+});
+$('filas').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.cz-cant')) { e.preventDefault(); e.target.blur(); } });
+$('filas').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  if (e.target.closest('.cz-quitar')) { LINEAS.splice(+tr.dataset.i, 1); guardar(); pintar(); }
+});
+
+// Buscador (para "no encontrado" y "Agregar producto")
+function buscador(input, caja, alElegir) {
+  let t, ultima = '';
+  input.addEventListener('input', () => {
+    clearTimeout(t);
+    const q = input.value.trim();
+    if (q.length < 2) { caja.hidden = true; return; }
+    t = setTimeout(async () => {
+      ultima = q;
+      try {
+        const r = await api(`/api/cotizador/buscar?q=${encodeURIComponent(q)}&lista=${lista()}&sucursal=${suc()}`);
+        if (q !== ultima) return;
+        caja.innerHTML = r.resultados.map((f, k) => `<button type="button" data-k="${k}"><span class="c">${f.codigo}</span><span class="d">${esc(f.descripcion)} <span style="color:var(--muted)">· ${esc(f.marca || '')}</span></span><span class="s">stock ${num(disponible(f))} · ${pesos(f.precio)}</span></button>`).join('')
+          || '<div class="cz-vacio" style="padding:12px">Sin resultados.</div>';
+        caja.hidden = false;
+        caja.onclick = ev => { const b = ev.target.closest('[data-k]'); if (b) { caja.hidden = true; alElegir(r.resultados[+b.dataset.k]); } };
+      } catch (e) { caja.innerHTML = `<div class="cz-vacio" style="padding:12px">${esc(e.message)}</div>`; caja.hidden = false; }
+    }, 300);
+  });
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') caja.hidden = true; });
+}
+document.addEventListener('click', e => { if (!e.target.closest('.cz-buscar')) document.querySelectorAll('.cz-sug').forEach(c => c.hidden = true); });
+buscador($('agregar'), $('agregar-sug'), f => {
+  LINEAS.push({texto: '(agregado)', cantidad: 1, ficha: {...f, tipo: 'manual'}, opciones: [], aviso: null});
+  $('agregar').value = ''; guardar(); pintar();
+  const ult = document.querySelector('#filas tr:last-child .cz-cant'); if (ult) { ult.focus(); ult.select(); }
+});
+// Las filas "no encontrado" se vuelven a pintar: se engancha el buscador cada vez.
+new MutationObserver(() => {
+  document.querySelectorAll('#filas [data-bq]').forEach(inp => {
+    if (inp.dataset.listo) return; inp.dataset.listo = '1';
+    buscador(inp, inp.nextElementSibling, f => {
+      const l = LINEAS[+inp.dataset.bq]; l.ficha = f; l.opciones = [f]; l.tocada = true; guardar(); pintar();
+    });
+  });
+}).observe($('filas'), {childList: true});
+
+// ── Salidas ──
 function lineasFinales() {
-  return SEL.filter(s => +s.cantidad > 0).map(s => ({codigo: s.ficha.codigo, descripcion: s.ficha.descripcion, marca: s.ficha.marca,
-    cantidad: +s.cantidad, precio: Math.round(s.ficha.precio), texto: s.texto || s.ficha.descripcion, aprender: !!(s.tocada && s.texto)}));
+  return LINEAS.filter(l => l.ficha && +l.cantidad > 0).map(l => ({codigo: l.ficha.codigo, descripcion: l.ficha.descripcion, marca: l.ficha.marca,
+    cantidad: +l.cantidad, precio: Math.round(l.ficha.precio), texto: l.texto, estado: estado(l).cls, disp: disponible(l.ficha),
+    aprender: !!(l.tocada && l.texto && l.texto !== '(agregado)')}));
+}
+function aprender(lineas) {
+  const pares = lineas.filter(l => l.aprender).map(l => ({texto: l.texto, codigo: l.codigo}));
+  if (pares.length) api('/api/cotizador/aprender', {pares}).catch(() => {});
 }
 $('btn-copiar').onclick = async () => {
   const lineas = lineasFinales();
   if (!lineas.length) return toast('No hay productos con cantidad.', true);
   try {
     await navigator.clipboard.writeText(lineas.map(l => l.codigo).join(String.fromCharCode(10)));
-    const pares = lineas.filter(l => l.aprender).map(l => ({texto: l.texto, codigo: l.codigo}));
-    if (pares.length) api('/api/cotizador/aprender', {pares}).catch(() => {});
+    aprender(lineas);
     toast(`Copiados ${lineas.length} códigos. Pégalos en la grilla de SAP.`);
   } catch (e) { toast('El navegador no permitió copiar. Usa "Excel".', true); }
 };
@@ -442,27 +443,102 @@ $('btn-excel').onclick = async () => {
   const r = await fetch('/api/cotizador/excel', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lineas, cliente: $('cliente').value})});
   if (!r.ok) { const j = await r.json().catch(() => ({})); return toast(j.msg || 'No se pudo generar el Excel.', true); }
   const blob = await r.blob(), a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'cotizacion_musa360.xlsx'; a.click(); URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(blob); a.download = 'precotizacion_casamusa.xlsx'; a.click(); URL.revokeObjectURL(a.href);
 };
+
+// PDF con logo (jsPDF desde cdnjs, se carga al primer clic)
+function cargarScript(src) {
+  return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el generador de PDF.')); document.head.appendChild(s); });
+}
+async function logoDataUrl() {
+  const b = await fetch('/static/img/logo-light.png').then(r => r.blob());
+  return leerArchivo(b);
+}
+$('btn-pdf').onclick = async () => {
+  const lineas = lineasFinales();
+  if (!lineas.length) return toast('No hay productos con cantidad.', true);
+  const b = $('btn-pdf'); b.disabled = true; b.textContent = 'Generando…';
+  try {
+    if (!window.jspdf) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    if (!window.jspdf.jsPDF.API.autoTable) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const {jsPDF} = window.jspdf;
+    const doc = new jsPDF({unit: 'mm', format: 'letter'});
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 14;
+    const NAVY = [19, 38, 71], VERDE = [35, 128, 27], GRIS = [102, 112, 133];
+    const hoy = new Date(), dd = n => String(n).padStart(2, '0');
+    const fecha = `${dd(hoy.getDate())}-${dd(hoy.getMonth() + 1)}-${hoy.getFullYear()}`;
+    const folio = `PC-${hoy.getFullYear()}${dd(hoy.getMonth() + 1)}${dd(hoy.getDate())}-${dd(hoy.getHours())}${dd(hoy.getMinutes())}`;
+    try { doc.addImage(await logoDataUrl(), 'PNG', M, 12, 58, 16.2); } catch (e) {}
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...NAVY);
+    doc.text('PRECOTIZACIÓN', W - M, 19, {align: 'right'});
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...GRIS);
+    doc.text(`N° ${folio}`, W - M, 25, {align: 'right'});
+    doc.text(`Fecha: ${fecha}`, W - M, 30, {align: 'right'});
+    doc.setDrawColor(...VERDE); doc.setLineWidth(0.8); doc.line(M, 35, W - M, 35);
+    doc.setFontSize(10); doc.setTextColor(30, 41, 57);
+    const cli = $('cliente').value.trim();
+    doc.setFont('helvetica', 'bold'); doc.text('Cliente:', M, 42); doc.setFont('helvetica', 'normal'); doc.text(cli || '—', M + 17, 42);
+    if (VENDEDOR) { doc.setFont('helvetica', 'bold'); doc.text('Vendedor:', M, 47.5); doc.setFont('helvetica', 'normal'); doc.text(VENDEDOR, M + 19, 47.5); }
+    const DISP = {ok: 'Disponible', otra: 'Disponible (traspaso)', parcial: null, sin: 'A confirmar'};
+    const fmt = v => '$' + Math.round(v).toLocaleString('es-CL');
+    doc.autoTable({
+      startY: 53, margin: {left: M, right: M},
+      head: [['Código', 'Descripción', 'Marca', 'Cant.', 'Precio unit.', 'Total', 'Disponibilidad']],
+      body: lineas.map(l => [l.codigo, l.descripcion, l.marca || '', num(l.cantidad), l.precio > 0 ? fmt(l.precio) : 'A confirmar',
+                             l.precio > 0 ? fmt(l.cantidad * l.precio) : 'A confirmar',
+                             DISP[l.estado] || `${num(l.disp)} disponibles`]),
+      styles: {font: 'helvetica', fontSize: 8.6, cellPadding: 2.2, textColor: [30, 41, 57], lineColor: [221, 226, 234], lineWidth: 0.1},
+      headStyles: {fillColor: NAVY, textColor: 255, fontStyle: 'bold', fontSize: 8.4},
+      alternateRowStyles: {fillColor: [245, 247, 250]},
+      columnStyles: {0: {cellWidth: 16}, 2: {cellWidth: 17}, 3: {halign: 'right', cellWidth: 13}, 4: {halign: 'right', cellWidth: 22},
+                     5: {halign: 'right', cellWidth: 24}, 6: {cellWidth: 27}},
+    });
+    let y = doc.lastAutoTable.finalY + 7;
+    if (y > H - 50) { doc.addPage(); y = 20; }
+    const n = lineas.reduce((t, l) => t + l.cantidad * l.precio, 0);
+    const fila = (lbl, v, fuerte) => {
+      doc.setFont('helvetica', fuerte ? 'bold' : 'normal'); doc.setFontSize(fuerte ? 12 : 10);
+      doc.setTextColor(...(fuerte ? NAVY : [71, 84, 103])); doc.text(lbl, W - M - 40, y, {align: 'right'});
+      doc.setTextColor(...(fuerte ? VERDE : [30, 41, 57])); doc.text(v, W - M, y, {align: 'right'}); y += fuerte ? 8 : 6;
+    };
+    fila('Neto', fmt(n)); fila('IVA 19%', fmt(n * 0.19)); fila('Total', fmt(n * 1.19), true);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...GRIS);
+    const notas = ['Precios en pesos chilenos. Validez: 7 días, sujeta a disponibilidad de stock.',
+                   'Documento referencial: no reserva stock. Para confirmar, solicite la cotización formal.'];
+    doc.text(notas, M, Math.max(y + 4, H - 26));
+    doc.setDrawColor(...VERDE); doc.setLineWidth(0.5); doc.line(M, H - 14, W - M, H - 14);
+    doc.setTextColor(...NAVY); doc.text('Casa Musa · Materiales eléctricos e iluminación · www.casamusa.cl', W / 2, H - 9, {align: 'center'});
+    doc.save(`Precotizacion ${cli ? cli.replace(/[^\wÁÉÍÓÚÑáéíóúñ .-]+/g, '') + ' ' : ''}${fecha}.pdf`);
+    aprender(lineas);
+    const fuera = LINEAS.length - lineas.length;
+    toast(fuera ? `PDF listo. ${fuera} línea(s) sin producto o sin cantidad no se incluyeron.` : 'PDF listo.');
+  } catch (e) { toast(e.message, true); }
+  finally { b.disabled = false; b.textContent = 'Descargar PDF'; }
+};
+
 $('btn-nueva').onclick = () => {
-  if (!confirm('¿Empezar una cotización nueva? Se borra la actual.')) return;
-  SEL = []; $('cliente').value = ''; guardar(); contar(); pintarCatalogo(); ir(1);
+  if (LINEAS.length && !confirm('¿Empezar una precotización nueva? Se borra la actual.')) return;
+  LINEAS = []; $('cliente').value = ''; quitarImagen(); $('texto').value = ''; guardar(); pintar(); $('texto').focus();
 };
 $('cliente').addEventListener('input', guardar);
-// Cambiar lista o sucursal: vuelve a traer precio y stock de lo visible y de lo seleccionado.
+// Cambiar lista o sucursal: vuelve a traer precio y stock de cada producto (y de sus opciones).
 async function refrescar() {
-  buscarCatalogo();
-  for (const s of SEL) {
-    try { const r = await api(`/api/cotizador/buscar?q=${s.ficha.codigo}&lista=${lista()}&sucursal=${suc()}`);
-          const f = r.resultados.find(o => o.codigo === s.ficha.codigo); if (f) s.ficha = f; } catch (e) {}
-  }
-  guardar();
+  const cods = [...new Set(LINEAS.flatMap(l => [l.ficha, ...(l.opciones || [])].filter(Boolean).map(f => f.codigo)))];
+  const nuevo = {};
+  await Promise.all(cods.map(async c => {
+    try { const r = await api(`/api/cotizador/buscar?q=${c}&lista=${lista()}&sucursal=${suc()}`); const f = r.resultados.find(o => o.codigo === c); if (f) nuevo[c] = f; } catch (e) {}
+  }));
+  LINEAS.forEach(l => {
+    if (l.ficha && nuevo[l.ficha.codigo]) l.ficha = {...nuevo[l.ficha.codigo], tipo: l.ficha.tipo};
+    (l.opciones || []).forEach((o, k) => { if (nuevo[o.codigo]) l.opciones[k] = {...nuevo[o.codigo], tipo: o.tipo}; });
+  });
+  guardar(); pintar();
 }
 $('lista').onchange = refrescar;
 $('sucursal').onchange = refrescar;
 
-restaurar(); contar(); cargarFiltros(); pintarCatalogo();
-$('f-q').focus();
+restaurar(); pintar();
+$('texto').focus();
 })();
 </script>
 {% endblock %}
