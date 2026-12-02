@@ -1530,20 +1530,28 @@ USUARIOS_PLAN_LLEGADAS = {"dsepulveda@casamusa.cl"}
 @app.route("/forecast/plan_compra")
 @login_requerido
 def forecast_plan_compra():
-    """Compra de prioritarios con las reglas del 2026-11-30 (todo a San
-    Isidro, llegadas de Ascable, huecos por sucursal). La pantalla anterior
-    (nivel empresa, 2 meses) queda en /forecast/plan_compra_anterior."""
-    return render_template("forecast_compra_prioritarios.html",
+    """Plan de compra a nivel empresa con meses objetivo y valorizacion a
+    1 / 1,5 / 2 meses. El 2026-12-02 el usuario pidio volver a esta pantalla."""
+    return render_template("forecast_plan_compra.html",
                            active="forecast_plan_compra",
-                           puede_subir_llegadas=session.get("usuario") in USUARIOS_PLAN_LLEGADAS,
                            session_nombre=session.get("nombre"))
 
 
 @app.route("/forecast/plan_compra_anterior")
 @login_requerido
 def forecast_plan_compra_anterior():
-    return render_template("forecast_plan_compra.html",
+    return redirect("/forecast/plan_compra")
+
+
+@app.route("/forecast/plan_compra_prioritarios")
+@login_requerido
+def forecast_plan_compra_prioritarios():
+    """Compra de prioritarios con las reglas del 2026-11-30 (todo a San
+    Isidro, llegadas de Ascable, huecos por sucursal). Fuera del menu desde
+    el 2026-12-02; se deja por consulta."""
+    return render_template("forecast_compra_prioritarios.html",
                            active="forecast_plan_compra",
+                           puede_subir_llegadas=session.get("usuario") in USUARIOS_PLAN_LLEGADAS,
                            session_nombre=session.get("nombre"))
 
 
