@@ -128,6 +128,9 @@ GERENTES = {
     "sarjona@casamusa.cl":    {"password": "LC2026",            "nombre": "LC", "sucursal": "LC"},
     "evalera@casamusa.cl":    {"password": "MR2026",            "nombre": "MR", "sucursal": "MR"},
     "jvillegas@casamusa.cl":  {"password": "Express2026",       "nombre": "Express", "sucursal": ["CH", "MP"]},
+    # Comercial completo (2026-12-15): toda la empresa, con margen. Sin admin ni gerencia,
+    # asi que solo ve el area Comercial (ver USUARIOS_GERENCIA).
+    "pnavea@casamusa.cl":     {"password": "Musa3655t",         "nombre": "Pedro Navea"},
     # sucursal_ne (distinto de "sucursal"): Elennys es vendedora propia
     # bajo "CANAL DIGITAL" en vendedor_home, asi que su fila de NE x
     # Facturar vive ahi -- pero NO se le puede poner "sucursal" a secas
