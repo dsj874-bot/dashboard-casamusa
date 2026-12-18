@@ -2,7 +2,7 @@
 
 {% block title %}Logística{% endblock %}
 {% block page_title %}Indicadores de despachos{% endblock %}
-{% block page_subtitle %}Leído en vivo desde la planilla de logística{% endblock %}
+{% block page_subtitle %}Despachos y retiros: historia de la planilla + lo agendado en Musa360{% endblock %}
 
 {% block sidebar_nav %}{% include "_logistica_sidebar.html" %}{% endblock %}
 
@@ -81,8 +81,8 @@
   <div class="lg-filtro"><label for="f-chofer">Chofer</label><select id="f-chofer"></select></div>
   <div class="lg-filtro"><label for="f-tipo">Tipo</label><select id="f-tipo"></select></div>
   <div class="lg-acciones">
-    <div class="lg-leido" id="leido">Leyendo la planilla…</div>
-    <button class="btn-recarga" id="btn-recarga" title="Vuelve a leer la planilla de Google ahora">↻ Actualizar</button>
+    <div class="lg-leido" id="leido">Leyendo datos…</div>
+    <button class="btn-recarga" id="btn-recarga" title="Vuelve a leer los datos ahora">↻ Actualizar</button>
   </div>
 </div>
 
@@ -158,7 +158,7 @@
   </div>
   <div class="lg-card">
     <div class="lg-card-titulo">Vencidos sin cerrar</div>
-    <div class="lg-card-sub">Con fecha pasada y sin marcar Cumplido o Incumplido en la planilla.</div>
+    <div class="lg-card-sub">Con fecha pasada y sin cerrar (Realizado / No realizado).</div>
     <div class="lg-wrap alto"><table class="lg-tabla" id="tabla-vencidos"></table></div>
     <div class="avisos" id="avisos" style="margin-top:12px"></div>
   </div>
@@ -241,10 +241,12 @@ async function cargar(forzar) {
       });
       filtrosListos = true;
     }
-    document.getElementById('leido').innerHTML = `Planilla leída ${d.leido_en}<br>${fmtN(d.total_planilla)} registros · ${fmtF(d.opciones.min_fecha)} al ${fmtF(d.opciones.max_fecha)}`;
+    const F = d.fuentes || {};
+    document.getElementById('leido').innerHTML = `Leído ${d.leido_en} · ${fmtN(F.planilla || 0)} de la planilla + ${fmtN(F.musa360 || 0)} de Musa360<br>${fmtF(d.opciones.min_fecha)} al ${fmtF(d.opciones.max_fecha)}`
+      + (F.aviso ? `<br><span style="color:var(--amber)">${F.aviso}</span>` : '');
     pintar(d);
   } catch (e) {
-    document.getElementById('leido').textContent = 'No se pudo leer la planilla de logística.';
+    document.getElementById('leido').textContent = 'No se pudieron leer los datos de logística.';
   } finally { b.disabled = false; }
 }
 
@@ -315,7 +317,7 @@ function pintar(d) {
   const c = d.calidad, av = [];
   if (c.incumplidos_sin_motivo) av.push(`<strong>${fmtN(c.incumplidos_sin_motivo)}</strong> incumplidos sin clasificación de motivo`);
   if (c.sin_chofer) av.push(`<strong>${fmtN(c.sin_chofer)}</strong> movimientos sin chofer asignado`);
-  document.getElementById('avisos').innerHTML = av.length ? 'Para mejorar la planilla: ' + av.join(' · ') : '';
+  document.getElementById('avisos').innerHTML = av.length ? 'Para mejorar los datos: ' + av.join(' · ') : '';
 }
 
 function pintarSemanal(d) {

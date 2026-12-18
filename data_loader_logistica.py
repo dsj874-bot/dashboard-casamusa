@@ -85,12 +85,68 @@ def leer_planilla(forzar=False):
     return out, ahora
 
 
+# ══════════════════════════════════════════════════════════════════════
+#  Despachos agendados en Musa360 (migr. 031, 2026-12-18). Desde que los
+#  vendedores agendan en Musa360 la planilla deja de recibir despachos: los
+#  indicadores juntan la historia de la planilla + lo de Musa360, con las
+#  mismas columnas y los mismos textos de estado, para no cortar la serie.
+# ══════════════════════════════════════════════════════════════════════
+_TIPO_M360 = {"despacho_cliente": "Despacho", "retiro_proveedor": "Retiro", "devolucion_proveedor": "Retiro"}
+_STATUS_M360 = {"solicitado": "", "en_preparacion": "En preparación de Bodega", "asignado": "Asignado a Chofer",
+                "en_ruta": "En Ruta", "realizado": "Realizado", "no_realizado": "No Realizado"}
+_MOTIVO_M360 = {"comercial": "Problema Comercial", "logistico": "Problema Logístico", "bodega": "Problema Bodega"}
+
+
+def leer_musa360():
+    import db
+    import data_loader_despachos_pg as dsp
+    filas = db.query_all("""
+        SELECT d.*, (SELECT e.comentario FROM despacho_evento e
+                      WHERE e.despacho_id = d.id AND e.estado_hasta = 'no_realizado'
+                      ORDER BY e.id DESC LIMIT 1) AS comentario_no
+        FROM despacho d WHERE d.estado <> 'cancelado'""")
+    out = pd.DataFrame([{
+        "fecha_ingreso": pd.Timestamp(r["creado_en"].astimezone(dsp.ZoneInfo("America/Santiago")).replace(tzinfo=None)),
+        "fecha": pd.Timestamp(r["fecha_entrega"]),
+        "tipo": _TIPO_M360.get(r["tipo"], "Despacho"),
+        "solicitud": dsp.TIPOS.get(r["tipo"], r["tipo"]),
+        "cliente": _limpiar_cliente(r["nombre"]),
+        "documento": r["documento"] or "",
+        "comuna": (r["comuna"] or "").title(),
+        "status": _STATUS_M360.get(r["estado"], ""),
+        "cumplimiento": {"realizado": "Cumplido", "no_realizado": "Incumplido"}.get(r["estado"], "En proceso"),
+        "motivo": _MOTIVO_M360.get(r["motivo"], "") if r["estado"] == "no_realizado" else "",
+        "comentario": re.sub(r"^Problema [^:]*:\s*", "", r["comentario_no"] or "") if r["estado"] == "no_realizado" else "",
+        "sucursal": (r["sucursal"] or "").upper(),
+        "chofer": (r["chofer"] or "").strip().title(),
+        "fuente": "Musa360",
+    } for r in filas])
+    if out.empty:
+        out = pd.DataFrame(columns=["fecha_ingreso", "fecha", "tipo", "solicitud", "cliente", "documento", "comuna",
+                                    "status", "cumplimiento", "motivo", "comentario", "sucursal", "chofer", "fuente"])
+    return out
+
+
+def leer_datos(forzar=False):
+    """Planilla (historia) + Musa360. Si la planilla no se puede leer (p. ej.
+    porque la restringieron), los indicadores siguen con lo de Musa360."""
+    aviso = None
+    try:
+        pl, leido = leer_planilla(forzar)
+        pl = pl.assign(fuente="Planilla")
+    except Exception as e:
+        pl, leido, aviso = pd.DataFrame(), time.time(), f"No se pudo leer la planilla de Google ({e}); se muestran solo los despachos de Musa360."
+    m = leer_musa360()
+    df = pd.concat([x for x in (pl, m) if len(x)], ignore_index=True) if (len(pl) or len(m)) else m
+    return df, leido, {"planilla": int(len(pl)), "musa360": int(len(m)), "aviso": aviso}
+
+
 def _pct(a, b):
     return round(a / b * 100, 1) if b else None
 
 
 def get_panel_logistica(desde=None, hasta=None, sucursal=None, chofer=None, tipo=None, forzar=False):
-    df, leido = leer_planilla(forzar)
+    df, leido, fuentes = leer_datos(forzar)
     hoy = pd.Timestamp(date.today())
     total_planilla = len(df)
 
@@ -227,6 +283,7 @@ def get_panel_logistica(desde=None, hasta=None, sucursal=None, chofer=None, tipo
     return {
         "leido_en": time.strftime("%d-%m-%Y %H:%M", time.localtime(leido)),
         "total_planilla": total_planilla,
+        "fuentes": fuentes,
         "opciones": opciones,
         "kpis": {
             "cerrados": int(len(cerr)),
