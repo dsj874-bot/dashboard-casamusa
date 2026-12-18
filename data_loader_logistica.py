@@ -94,7 +94,8 @@ def leer_planilla(forzar=False):
 _TIPO_M360 = {"despacho_cliente": "Despacho", "retiro_proveedor": "Retiro", "devolucion_proveedor": "Retiro"}
 _STATUS_M360 = {"solicitado": "", "en_preparacion": "En preparación de Bodega", "asignado": "Asignado a Chofer",
                 "en_ruta": "En Ruta", "realizado": "Realizado", "no_realizado": "No Realizado"}
-_MOTIVO_M360 = {"comercial": "Problema Comercial", "logistico": "Problema Logístico", "bodega": "Problema Bodega"}
+_MOTIVO_M360 = {"comercial": "Problema Comercial", "logistico": "Problema Logístico", "bodega": "Problema Bodega",
+                "sin_cerrar": "Sin cerrar en el día"}
 
 
 def leer_musa360():

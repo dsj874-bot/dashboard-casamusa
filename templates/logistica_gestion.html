@@ -60,7 +60,7 @@
   .lg-card.e-realizado { border-left-color: var(--accent); opacity: .8; }
   .lg-card.e-no_realizado { border-left-color: var(--red); }
   .lg-card.e-cancelado { opacity: .55; }
-  .lg-card .l1 { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted2); }
+  .lg-card .l1 { display: flex; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted2); }
   .lg-card .l1 b { color: var(--text); font-variant-numeric: tabular-nums; }
   .lg-card .l1 > span:first-child { white-space: nowrap; }
   .lg-card .nom { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.25; cursor: pointer; }
@@ -73,6 +73,8 @@
   .lg-tag.malo { color: var(--red); border-color: var(--red); }
   .lg-tag.bien { color: var(--accent); border-color: var(--accent); }
   .lg-tag.atr { color: var(--red); border-color: var(--red); }
+  .lg-tag.urg { background: var(--red); border-color: var(--red); color: #fff; }
+  .lg-card.urgente { border-color: var(--red); border-left-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
 
   /* Panel lateral de detalle */
   .lg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 900; display: none; }
@@ -171,6 +173,7 @@
     $('ir-manana').classList.toggle('sel', fecha === mover(P.hoy, 1));
     $('kpis').innerHTML =
       kpi(R.total, 'Del día') +
+      kpi(R.urgentes, 'Urgentes (reintentos)', R.urgentes ? 'malo' : '') +
       kpi(R.por_asignar, 'Por asignar', R.por_asignar ? 'alerta' : '') +
       kpi(R.asignados, 'Con chofer') +
       kpi(R.en_ruta, 'En ruta') +
@@ -213,18 +216,21 @@
     if (d.estado === 'solicitado') acc += `<button class="btn chico" data-estado="en_preparacion" data-id="${d.id}">En preparación</button>`;
     if (d.estado === 'asignado' || (d.estado === 'en_preparacion' && d.chofer)) acc += `<button class="btn chico primario" data-estado="en_ruta" data-id="${d.id}">Salió a ruta</button>`;
     if (d.estado === 'en_ruta') acc += `<button class="btn chico primario" data-estado="realizado" data-id="${d.id}">✓ Realizado</button><button class="btn chico peligro" data-abrir="${d.id}" data-foco="no">✗ No realizado</button>`;
-    if (d.estado === 'no_realizado' || atrasado) acc += `<button class="btn chico" data-abrir="${d.id}" data-foco="rep">Reprogramar</button>`;
+    if (atrasado && !d.reintento_numero) acc += `<button class="btn chico" data-abrir="${d.id}" data-foco="rep">Reprogramar</button>`;
     let tag = '';
-    if (atrasado) tag = `<span class="lg-tag atr">${esc(fmtDia(d.fecha_entrega, { day: 'numeric', month: 'short' }))}</span>`;
+    const ord = (n) => n + 'º';
+    if (d.urgente && abiertoEst) tag = `<span class="lg-tag urg">URGENTE · ${ord(d.intento)} intento</span>`;
+    else if (d.reintento_numero) tag = `<span class="lg-tag malo" title="No realizado: pasó automáticamente como ${esc(d.reintento_numero)}">Pasó al ${esc(fmtDia(d.reintento_fecha, { day: 'numeric', month: 'short' }))}</span>`;
+    else if (atrasado) tag = `<span class="lg-tag atr">${esc(fmtDia(d.fecha_entrega, { day: 'numeric', month: 'short' }))}</span>`;
     else if (d.estado === 'en_preparacion') tag = '<span class="lg-tag prep">En preparación</span>';
     else if (d.estado === 'realizado') tag = '<span class="lg-tag bien">Realizado</span>';
     else if (d.estado === 'no_realizado') tag = '<span class="lg-tag malo">No realizado</span>';
     else if (d.estado === 'cancelado') tag = '<span class="lg-tag">Cancelado</span>';
     else if (d.chofer && d.estado !== 'en_ruta') tag = '';
-    return `<div class="lg-card e-${esc(d.estado)}">
+    return `<div class="lg-card e-${esc(d.estado)}${d.urgente && abiertoEst ? ' urgente' : ''}">
       <div class="l1"><span><b>${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</b> · ${esc(d.numero)}</span>${tag}</div>
       <div class="nom" data-abrir="${d.id}" role="button" tabindex="0">${ICONO[d.tipo] || ''} ${esc(d.nombre)}</div>
-      <div class="l3">${esc(d.comuna)} · desde ${esc(d.sucursal)}${d.chofer && d.estado === 'en_ruta' ? ' · 🚚 ' + esc(d.chofer) : ''}</div>
+      <div class="l3">${esc(d.comuna)} · desde ${esc(d.sucursal)}${d.chofer && d.estado === 'en_ruta' ? ' · 🚚 ' + esc(d.chofer) : ''}${d.urgente && abiertoEst ? ` · agendado para el ${esc(fmtDia(d.fecha_original, { day: 'numeric', month: 'short' }))}` : ''}</div>
       ${acc ? `<div class="acc">${acc}</div>` : ''}
     </div>`;
   }
@@ -263,11 +269,13 @@
     const d = h.despacho;
     $('det-titulo').textContent = `${d.numero} · ${d.nombre}`;
     $('det-sub').textContent = `${d.tipo_nombre} · ${d.estado_nombre}`;
-    const abiertoEst = ['solicitado', 'en_preparacion', 'asignado', 'en_ruta'].includes(d.estado);
+    const abiertoEst = ['solicitado', 'en_preparacion', 'asignado', 'en_ruta'].includes(d.estado) && !d.reintento_numero;
     const estBtn = (est, txt) => `<button class="btn chico" data-det-estado="${est}">${txt}</button>`;
     $('det-cuerpo').innerHTML = `
       <dl class="lg-datos">
         <dt>Fecha</dt><dd>${esc(fmtDia(d.fecha_entrega))}, ${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</dd>
+        ${d.intento > 1 ? `<dt>Intento</dt><dd><b style="color:var(--red)">URGENTE · ${d.intento}º intento</b> · agendado originalmente el ${esc(fmtDia(d.fecha_original, { day: 'numeric', month: 'long' }))}${d.origen_numero ? ' (viene de ' + esc(d.origen_numero) + ')' : ''}</dd>` : ''}
+        ${d.reintento_numero ? `<dt>Siguiente</dt><dd>Pasó automáticamente al ${esc(fmtDia(d.reintento_fecha, { day: 'numeric', month: 'long' }))} como ${esc(d.reintento_numero)}</dd>` : ''}
         <dt>${d.tipo === 'despacho_cliente' ? 'OV' : 'OC'}</dt><dd>${esc(d.documento)}</dd>
         <dt>Sucursal</dt><dd>${esc(d.sucursal)}</dd>
         <dt>Dirección</dt><dd>${esc(d.direccion)}, ${esc(d.comuna)}</dd>
@@ -286,12 +294,13 @@
       <div class="lg-sec" id="sec-no"><h4>No realizado</h4><div class="lg-form">
         <div class="lg-motivos" id="motivos">${Object.entries(P.motivos).map(([k, v]) => `<button type="button" class="lg-chip" data-motivo="${k}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(v.replace(/^Problema (de )?/, '')))}</button>`).join('')}</div>
         <textarea id="no-txt" placeholder="¿Qué pasó? Ej.: cliente no estaba, dirección errónea, faltó producto"></textarea>
-        <button class="btn peligro" id="btn-no">Marcar no realizado</button></div></div>` : ''}
-      ${d.estado !== 'realizado' ? `<div class="lg-sec" id="sec-rep"><h4>Reprogramar</h4><div class="lg-form">
+        <button class="btn peligro" id="btn-no">Marcar no realizado</button>
+        <div class="lg-act">Pasa solo al día siguiente de reparto como urgente.</div></div></div>` : ''}
+      ${d.estado !== 'realizado' && !d.reintento_numero ? `<div class="lg-sec" id="sec-rep"><h4>Reprogramar</h4><div class="lg-form">
         <div class="fila"><input type="date" id="rep-fecha" min="${P.hoy}" value="${d.fecha_entrega < P.hoy ? P.hoy : d.fecha_entrega}" aria-label="Nueva fecha"><input type="time" id="rep-ini" value="${esc(d.hora_inicio)}" aria-label="Desde"><input type="time" id="rep-fin" value="${esc(d.hora_cierre)}" aria-label="Hasta"></div>
         <input id="rep-txt" placeholder="Motivo (ej.: cliente pidió cambio)">
         <button class="btn" id="btn-rep">Reprogramar</button></div></div>` : ''}
-      ${d.estado !== 'realizado' && d.estado !== 'cancelado' ? `<div class="lg-sec"><h4>Cancelar</h4><div class="lg-form">
+      ${abiertoEst ? `<div class="lg-sec"><h4>Cancelar</h4><div class="lg-form">
         <input id="can-txt" placeholder="Motivo de la cancelación"><button class="btn peligro" id="btn-can">Cancelar despacho</button></div></div>` : ''}
       <div class="lg-sec"><h4>Historial</h4><ul class="lg-hist">${h.eventos.map(ev =>
         `<li>${esc(ev.comentario || ev.estado_hasta || '')}${ev.estado_hasta && ev.comentario ? ' → ' + esc(ev.estado_hasta) : ''}<small>${esc(ev.cuando)} · ${esc(ev.usuario)}</small></li>`).join('')}</ul></div>`;

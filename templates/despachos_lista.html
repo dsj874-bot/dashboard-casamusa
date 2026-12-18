@@ -101,7 +101,7 @@
       const puedeCancelar = d.solicitante === YO && d.estado === 'solicitado';
       html += `<div class="dl-card${CERRADOS.includes(d.estado) ? ' cerrado' : ''}">
         <div class="dl-cab"><span class="dl-num">${esc(d.numero)}</span><span class="dl-tipo">${esc(d.tipo_nombre)} · desde ${esc(d.sucursal)}</span></div>
-        <div><span class="pill ${esc(d.estado)}">${esc(d.estado_nombre)}</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${d.urgente && !CERRADOS.includes(d.estado) ? `<span class="pill no_realizado" style="background:var(--red);color:#fff">Urgente · ${d.intento}º intento</span>` : ''}<span class="pill ${esc(d.estado)}">${esc(d.estado_nombre)}</span></div>
         <div class="dl-nombre">${esc(d.nombre)}</div>
         <div class="dl-det">
           <span>${d.tipo === 'despacho_cliente' ? 'OV' : 'OC'} <b>${esc(d.documento)}</b></span>
@@ -110,6 +110,8 @@
           <span>👤 <b>${esc(d.contacto)}</b> · <a href="tel:${esc(d.telefono.replace(/[^\d+]/g, ''))}" style="color:inherit">${esc(d.telefono)}</a></span>
           ${d.chofer ? `<span>🚚 Chofer <b>${esc(d.chofer)}</b></span>` : ''}
         </div>
+        ${d.reintento_numero ? `<div class="dl-obs">No se realizó: pasó automáticamente al ${esc(nombreDia(d.reintento_fecha))} como ${esc(d.reintento_numero)} (urgente).</div>` : ''}
+        ${d.intento > 1 && d.origen_numero ? `<div class="dl-obs">Reintento de ${esc(d.origen_numero)} · agendado originalmente para el ${esc(nombreDia(d.fecha_original))}.</div>` : ''}
         ${d.observaciones ? `<div class="dl-obs">${esc(d.observaciones)}</div>` : ''}
         <div class="dl-pie"><span>Agendado ${esc(d.creado_en)}${ALCANCE !== 'propios' ? ' por ' + esc(d.solicitante_nombre || d.solicitante) : ''}</span>
           ${puedeCancelar ? `<button type="button" class="btn peligro" data-cancelar="${d.id}" data-num="${esc(d.numero)}">Cancelar</button>` : ''}</div>

@@ -187,6 +187,12 @@ def _fila(r):
         "solicitante": r["solicitante"],
         "solicitante_nombre": r["solicitante_nombre"],
         "creado_en": r["creado_en"].astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m-%Y %H:%M"),
+        "intento": r.get("intento") or 1,
+        "urgente": bool(r.get("urgente")),
+        "fecha_original": (r.get("fecha_original") or r["fecha_entrega"]).isoformat(),
+        "origen_numero": numero_de(r["origen_id"]) if r.get("origen_id") else None,
+        "reintento_numero": numero_de(r["reintento_id"]) if r.get("reintento_id") else None,
+        "reintento_fecha": r["reintento_fecha"].isoformat() if r.get("reintento_fecha") else None,
     }
 
 
@@ -206,10 +212,11 @@ def listar(usuario, alcance="propios", sucursales=None, desde=None, hasta=None, 
         where.append("estado NOT IN ('realizado', 'no_realizado', 'cancelado')")
     elif estado in ESTADOS:
         where.append("estado = %s"); params.append(estado)
-    sql = "SELECT * FROM despacho"
+    rodar_pendientes()
+    sql = "SELECT d.*, (SELECT r.fecha_entrega FROM despacho r WHERE r.id = d.reintento_id) AS reintento_fecha FROM despacho d"
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY fecha_entrega DESC, hora_inicio, id DESC LIMIT %s"
+    sql += " ORDER BY fecha_entrega DESC, urgente DESC, hora_inicio, id DESC LIMIT %s"
     params.append(limite)
     return [_fila(r) for r in db.query_all(sql, params)]
 
@@ -250,6 +257,84 @@ MOTIVOS = {"comercial": "Problema comercial", "logistico": "Problema logístico"
 CARGA_ALTA_CHOFER = 9
 
 
+MOTIVO_AUTO = {"sin_cerrar": "Sin cerrar en el día"}
+
+
+def siguiente_dia_reparto(fecha):
+    """Dia siguiente con reparto (lunes a sabado)."""
+    d = fecha + dt.timedelta(days=1)
+    return d + dt.timedelta(days=1) if d.weekday() == 6 else d
+
+
+def _crear_reintento(cur, d, comentario_falla):
+    """Crea el intento siguiente (URGENTE, sin chofer) de un despacho no
+    realizado y los enlaza. d = fila de despacho (dict) ya bloqueada."""
+    fecha = max(siguiente_dia_reparto(d["fecha_entrega"]), hoy())
+    if fecha.weekday() == 6:
+        fecha += dt.timedelta(days=1)
+    cur.execute(
+        """INSERT INTO despacho (tipo, fecha_entrega, nombre, documento, sucursal, direccion, comuna, hora_inicio,
+                                 hora_cierre, contacto, telefono, observaciones, estado, solicitante, solicitante_nombre,
+                                 actualizado_por, intento, urgente, fecha_original, origen_id)
+           VALUES (%(tipo)s, %(f)s, %(nombre)s, %(documento)s, %(sucursal)s, %(direccion)s, %(comuna)s, %(hora_inicio)s,
+                   %(hora_cierre)s, %(contacto)s, %(telefono)s, %(observaciones)s, 'solicitado', %(solicitante)s,
+                   %(solicitante_nombre)s, 'sistema', %(intento)s, true, %(fo)s, %(id)s)
+           RETURNING id""",
+        {**d, "f": fecha, "intento": (d.get("intento") or 1) + 1, "fo": d.get("fecha_original") or d["fecha_entrega"]})
+    nuevo = cur.fetchone()["id"]
+    cur.execute("UPDATE despacho SET reintento_id = %s WHERE id = %s", (nuevo, d["id"]))
+    n = (d.get("intento") or 1) + 1
+    cur.execute(
+        "INSERT INTO despacho_evento (despacho_id, usuario, estado_desde, estado_hasta, comentario) VALUES (%s, 'sistema', NULL, NULL, %s)",
+        (d["id"], f"Pasa automáticamente al {fecha.strftime('%d-%m')} como {n}º intento ({numero_de(nuevo)}), urgente"))
+    cur.execute(
+        "INSERT INTO despacho_evento (despacho_id, usuario, estado_desde, estado_hasta, comentario) VALUES (%s, 'sistema', NULL, 'solicitado', %s)",
+        (nuevo, f"{n}º intento automático de {numero_de(d['id'])} (no realizado el {d['fecha_entrega'].strftime('%d-%m')}: {comentario_falla})"))
+    return nuevo, fecha
+
+
+def rodar_pendientes():
+    """Regla de David (18-12-2026): lo que no se realizo en su dia pasa solo
+    al dia siguiente como URGENTE. Los que quedaron abiertos de un dia ya
+    pasado se cierran como no realizados ('sin_cerrar', cuentan como
+    incumplidos) y pasan igual. Se llama al abrir las pantallas (no hay
+    tarea programada en el servidor); el candado evita duplicar reintentos."""
+    hoy_ = hoy()
+    pend = db.query_one(
+        """SELECT count(*) AS n FROM despacho WHERE reintento_id IS NULL AND (
+               (estado = 'no_realizado')
+            OR (fecha_entrega < %s AND estado IN ('solicitado','en_preparacion','asignado','en_ruta')))""", (hoy_,))["n"]
+    if not pend:
+        return 0
+    hechos = 0
+    with db.conexion_pool() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(310031)")
+            cur.execute(
+                """SELECT * FROM despacho WHERE reintento_id IS NULL AND (
+                       (estado = 'no_realizado')
+                    OR (fecha_entrega < %s AND estado IN ('solicitado','en_preparacion','asignado','en_ruta')))
+                   ORDER BY fecha_entrega, id FOR UPDATE""", (hoy_,))
+            for d in cur.fetchall():
+                if d["estado"] == "no_realizado":
+                    cur.execute("SELECT comentario FROM despacho_evento WHERE despacho_id = %s AND estado_hasta = 'no_realizado' ORDER BY id DESC LIMIT 1", (d["id"],))
+                    e = cur.fetchone()
+                    falla = (e["comentario"] if e else None) or MOTIVOS.get(d["motivo"]) or "no realizado"
+                else:
+                    falla = MOTIVO_AUTO["sin_cerrar"]
+                    cur.execute("UPDATE despacho SET estado = 'no_realizado', motivo = 'sin_cerrar', actualizado_en = now(), "
+                                "actualizado_por = 'sistema' WHERE id = %s", (d["id"],))
+                    cur.execute(
+                        "INSERT INTO despacho_evento (despacho_id, usuario, estado_desde, estado_hasta, comentario) "
+                        "VALUES (%s, 'sistema', %s, 'no_realizado', %s)",
+                        (d["id"], d["estado"], "Sin cerrar en el día: se cierra como no realizado (cuenta como incumplido)"))
+                    d = {**d, "estado": "no_realizado", "motivo": "sin_cerrar"}
+                _crear_reintento(cur, d, falla)
+                hechos += 1
+        conn.commit()
+    return hechos
+
+
 def choferes():
     return [r["nombre"] for r in db.query_all(
         "SELECT nombre FROM despacho_chofer WHERE activo ORDER BY creado_en, nombre")]
@@ -257,11 +342,13 @@ def choferes():
 
 def panel(fecha):
     """Despachos del dia + atrasados (dias anteriores sin cerrar) + resumen."""
+    rodar_pendientes()
     filas = [_fila(r) for r in db.query_all(
-        """SELECT * FROM despacho
-           WHERE fecha_entrega = %s
-              OR (fecha_entrega < %s AND estado IN ('solicitado','en_preparacion','asignado','en_ruta'))
-           ORDER BY fecha_entrega, hora_inicio, id""", (fecha, fecha))]
+        """SELECT d.*, (SELECT r.fecha_entrega FROM despacho r WHERE r.id = d.reintento_id) AS reintento_fecha
+           FROM despacho d
+           WHERE d.fecha_entrega = %s
+              OR (d.fecha_entrega < %s AND d.estado IN ('solicitado','en_preparacion','asignado','en_ruta'))
+           ORDER BY d.fecha_entrega, d.urgente DESC, d.intento DESC, d.fecha_original, d.hora_inicio, d.id""", (fecha, fecha))]
     del_dia = [f for f in filas if f["fecha_entrega"] == fecha.isoformat()]
     atrasados = [f for f in filas if f["fecha_entrega"] < fecha.isoformat()]
     activos = [f for f in del_dia if f["estado"] != "cancelado"]
@@ -284,6 +371,7 @@ def panel(fecha):
             "asignados": sum(1 for f in activos if f["estado"] in ("asignado", "en_preparacion", "solicitado") and f["chofer"]),
             "en_ruta": sum(1 for f in activos if f["estado"] == "en_ruta"),
             "realizados": sum(1 for f in activos if f["estado"] == "realizado"),
+            "urgentes": sum(1 for f in activos if f["urgente"] and f["estado"] not in CERRADOS),
             "no_realizados": sum(1 for f in activos if f["estado"] == "no_realizado"),
             "atrasados": len(atrasados),
             "sin_chofer_manana": sin_chofer_manana,
@@ -293,13 +381,15 @@ def panel(fecha):
                          for k, v in sorted(carga.items(), key=lambda x: -x[1])],
         "choferes": choferes(),
         "motivos": MOTIVOS,
+        "motivos_todos": {**MOTIVOS, **MOTIVO_AUTO},
         "estados": ESTADOS,
         "carga_alta": CARGA_ALTA_CHOFER,
     }
 
 
 def historial(did):
-    r = db.query_one("SELECT * FROM despacho WHERE id = %s", (did,))
+    r = db.query_one("SELECT d.*, (SELECT x.fecha_entrega FROM despacho x WHERE x.id = d.reintento_id) AS reintento_fecha "
+                     "FROM despacho d WHERE d.id = %s", (did,))
     if not r:
         raise ValueError("No existe ese despacho.")
     ev = db.query_all(
@@ -329,6 +419,8 @@ def gestionar(did, accion, usuario, datos):
                 raise ValueError("No existe ese despacho.")
             antes = d["estado"]
             sets, comentario, nuevo = {}, None, antes
+            if d.get("reintento_id"):
+                raise ValueError(f"Este intento ya se cerró y pasó a {numero_de(d['reintento_id'])}; gestiona ese.")
 
             if accion == "chofer":
                 chofer = re.sub(r"\s+", " ", str(datos.get("chofer") or "")).strip()[:60]
@@ -409,7 +501,12 @@ def gestionar(did, accion, usuario, datos):
             cur.execute(
                 "INSERT INTO despacho_evento (despacho_id, usuario, estado_desde, estado_hasta, comentario) VALUES (%s, %s, %s, %s, %s)",
                 (did, usuario, antes, nuevo if nuevo != antes else None, comentario))
-            cur.execute("SELECT * FROM despacho WHERE id = %s", (did,))
+            if nuevo == "no_realizado":
+                # Regla: pasa solo al dia siguiente como urgente (no hay que reagendar).
+                cur.execute("SELECT * FROM despacho WHERE id = %s", (did,))
+                _crear_reintento(cur, cur.fetchone(), comentario)
+            cur.execute("SELECT d.*, (SELECT r.fecha_entrega FROM despacho r WHERE r.id = d.reintento_id) AS reintento_fecha "
+                        "FROM despacho d WHERE d.id = %s", (did,))
             fila = _fila(cur.fetchone())
         conn.commit()
     return fila
