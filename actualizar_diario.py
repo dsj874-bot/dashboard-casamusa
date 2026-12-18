@@ -32,19 +32,31 @@ def _respaldar_datos():
     inventario, adquisiciones, finanzas, ...) a OneDrive, preservando
     la misma estructura -- para no perder nada de ninguna area si el
     PC falla, se pierde o lo roban. Corre todos los dias junto con la
-    consolidacion, sin importar si esta encontro archivo o no."""
+    consolidacion, sin importar si esta encontro archivo o no.
+
+    Solo copia lo nuevo o modificado (mismo tamano y fecha = ya respaldado),
+    para no volver a subir a OneDrive archivos que no cambiaron."""
     origen = os.path.join(BASE_DIR, "data")
     try:
-        copiados = 0
+        copiados = revisados = 0
         for carpeta, _, archivos in os.walk(origen):
             destino_carpeta = os.path.join(BACKUP_DIR, os.path.relpath(carpeta, origen))
             os.makedirs(destino_carpeta, exist_ok=True)
             for nombre in archivos:
                 if nombre.endswith(EXCLUIR_EXT):
                     continue
-                shutil.copy2(os.path.join(carpeta, nombre), os.path.join(destino_carpeta, nombre))
+                src = os.path.join(carpeta, nombre)
+                dst = os.path.join(destino_carpeta, nombre)
+                revisados += 1
+                try:
+                    s, d = os.stat(src), os.stat(dst)
+                    if s.st_size == d.st_size and int(s.st_mtime) <= int(d.st_mtime):
+                        continue
+                except FileNotFoundError:
+                    pass
+                shutil.copy2(src, dst)
                 copiados += 1
-        return {"ok": True, "msg": f"Respaldo OK: {copiados} archivos copiados a OneDrive."}
+        return {"ok": True, "msg": f"Respaldo OK: {copiados} archivos nuevos o modificados copiados a OneDrive ({revisados} revisados)."}
     except Exception as e:
         return {"ok": False, "msg": f"Respaldo fallo: {e}"}
 
