@@ -236,3 +236,180 @@ def cancelar(did, usuario, motivo=None):
                 (did, usuario, ("Cancelado por quien lo agendó" + (f": {motivo.strip()[:300]}" if (motivo or "").strip() else ""))),
             )
         conn.commit()
+
+
+# ══════════════════════════════════════════════════════════════════════
+#  ETAPA 2 -- Panel de gestion de Logistica (2026-12-18)
+#  Gestionar, no medir: que hay hoy, que falta asignar, que esta atrasado,
+#  cuanta carga lleva cada chofer. Toda accion queda en despacho_evento.
+# ══════════════════════════════════════════════════════════════════════
+ABIERTOS = ("solicitado", "en_preparacion", "asignado", "en_ruta")
+CERRADOS = ("realizado", "no_realizado", "cancelado")
+MOTIVOS = {"comercial": "Problema comercial", "logistico": "Problema logístico", "bodega": "Problema de bodega"}
+# Sobre esto por chofer y dia el cumplimiento cae (planilla 2025-2026: 9-10 por chofer -> 87,9 %).
+CARGA_ALTA_CHOFER = 9
+
+
+def choferes():
+    return [r["nombre"] for r in db.query_all(
+        "SELECT nombre FROM despacho_chofer WHERE activo ORDER BY creado_en, nombre")]
+
+
+def panel(fecha):
+    """Despachos del dia + atrasados (dias anteriores sin cerrar) + resumen."""
+    filas = [_fila(r) for r in db.query_all(
+        """SELECT * FROM despacho
+           WHERE fecha_entrega = %s
+              OR (fecha_entrega < %s AND estado IN ('solicitado','en_preparacion','asignado','en_ruta'))
+           ORDER BY fecha_entrega, hora_inicio, id""", (fecha, fecha))]
+    del_dia = [f for f in filas if f["fecha_entrega"] == fecha.isoformat()]
+    atrasados = [f for f in filas if f["fecha_entrega"] < fecha.isoformat()]
+    activos = [f for f in del_dia if f["estado"] != "cancelado"]
+    carga = {}
+    for f in activos:
+        if f["chofer"]:
+            carga[f["chofer"]] = carga.get(f["chofer"], 0) + 1
+    manana = fecha + dt.timedelta(days=1 if fecha.weekday() != 5 else 2)
+    sin_chofer_manana = db.query_one(
+        "SELECT count(*) AS n FROM despacho WHERE fecha_entrega = %s AND chofer IS NULL AND estado IN ('solicitado','en_preparacion')",
+        (manana,))["n"]
+    return {
+        "fecha": fecha.isoformat(),
+        "hoy": hoy().isoformat(),
+        "despachos": del_dia,
+        "atrasados": atrasados,
+        "resumen": {
+            "total": len(activos),
+            "por_asignar": sum(1 for f in activos if f["estado"] in ("solicitado", "en_preparacion") and not f["chofer"]),
+            "asignados": sum(1 for f in activos if f["estado"] in ("asignado", "en_preparacion", "solicitado") and f["chofer"]),
+            "en_ruta": sum(1 for f in activos if f["estado"] == "en_ruta"),
+            "realizados": sum(1 for f in activos if f["estado"] == "realizado"),
+            "no_realizados": sum(1 for f in activos if f["estado"] == "no_realizado"),
+            "atrasados": len(atrasados),
+            "sin_chofer_manana": sin_chofer_manana,
+            "manana": manana.isoformat(),
+        },
+        "carga_chofer": [{"chofer": k, "n": v, "alta": v > CARGA_ALTA_CHOFER}
+                         for k, v in sorted(carga.items(), key=lambda x: -x[1])],
+        "choferes": choferes(),
+        "motivos": MOTIVOS,
+        "estados": ESTADOS,
+        "carga_alta": CARGA_ALTA_CHOFER,
+    }
+
+
+def historial(did):
+    r = db.query_one("SELECT * FROM despacho WHERE id = %s", (did,))
+    if not r:
+        raise ValueError("No existe ese despacho.")
+    ev = db.query_all(
+        "SELECT usuario, estado_desde, estado_hasta, comentario, creado_en FROM despacho_evento WHERE despacho_id = %s ORDER BY id",
+        (did,))
+    return {"despacho": _fila(r), "eventos": [{
+        "usuario": e["usuario"], "comentario": e["comentario"],
+        "estado_hasta": ESTADOS.get(e["estado_hasta"], e["estado_hasta"]) if e["estado_hasta"] else None,
+        "cuando": e["creado_en"].astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m %H:%M"),
+    } for e in ev]}
+
+
+def gestionar(did, accion, usuario, datos):
+    """Acciones de Logistica. accion:
+       chofer       {chofer}            asigna/cambia chofer (pasa a 'asignado' si estaba sin asignar)
+       estado       {estado}            en_preparacion | asignado | en_ruta | realizado | solicitado
+       no_realizado {motivo, comentario}
+       reprogramar  {fecha, hora_inicio?, hora_cierre?, comentario}  vuelve a abrirse
+       cancelar     {comentario}
+    """
+    datos = datos or {}
+    with db.conexion_pool() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM despacho WHERE id = %s FOR UPDATE", (did,))
+            d = cur.fetchone()
+            if not d:
+                raise ValueError("No existe ese despacho.")
+            antes = d["estado"]
+            sets, comentario, nuevo = {}, None, antes
+
+            if accion == "chofer":
+                chofer = re.sub(r"\s+", " ", str(datos.get("chofer") or "")).strip()[:60]
+                if antes in CERRADOS:
+                    raise ValueError("El despacho ya está cerrado; reprográmalo primero.")
+                if not chofer:
+                    sets["chofer"] = None
+                    if antes == "asignado":
+                        nuevo = "solicitado"
+                    comentario = "Chofer quitado"
+                else:
+                    cur.execute("INSERT INTO despacho_chofer (nombre) VALUES (%s) ON CONFLICT DO NOTHING", (chofer,))
+                    sets["chofer"] = chofer
+                    if antes in ("solicitado", "en_preparacion"):
+                        nuevo = "asignado"
+                    comentario = f"Chofer: {chofer}" + (f" (antes {d['chofer']})" if d["chofer"] and d["chofer"] != chofer else "")
+
+            elif accion == "estado":
+                est = datos.get("estado")
+                if est not in ("solicitado", "en_preparacion", "asignado", "en_ruta", "realizado"):
+                    raise ValueError("Estado no válido.")
+                if antes == "cancelado":
+                    raise ValueError("El despacho está cancelado; reprográmalo para reabrirlo.")
+                if est in ("asignado", "en_ruta", "realizado") and not d["chofer"]:
+                    raise ValueError("Primero asigna un chofer.")
+                nuevo = est
+                if est == "realizado":
+                    sets["motivo"] = None
+                comentario = (datos.get("comentario") or "").strip()[:300] or None
+
+            elif accion == "no_realizado":
+                motivo = datos.get("motivo")
+                if motivo not in MOTIVOS:
+                    raise ValueError("Elige el motivo: comercial, logístico o bodega.")
+                comentario = (datos.get("comentario") or "").strip()[:300]
+                if len(comentario) < 5:
+                    raise ValueError("Explica brevemente qué pasó.")
+                nuevo, sets["motivo"] = "no_realizado", motivo
+                comentario = f"{MOTIVOS[motivo]}: {comentario}"
+
+            elif accion == "reprogramar":
+                if antes == "realizado":
+                    raise ValueError("El despacho ya se realizó.")
+                try:
+                    fecha = dt.date.fromisoformat(str(datos.get("fecha") or ""))
+                except ValueError:
+                    raise ValueError("Indica la nueva fecha.")
+                if fecha < hoy():
+                    raise ValueError("La nueva fecha no puede ser anterior a hoy.")
+                if fecha.weekday() == 6:
+                    raise ValueError("No hay despachos los domingos.")
+                ini = _hora(datos.get("hora_inicio"), "horario de inicio") if datos.get("hora_inicio") else d["hora_inicio"]
+                fin = _hora(datos.get("hora_cierre"), "horario de cierre") if datos.get("hora_cierre") else d["hora_cierre"]
+                if fin <= ini:
+                    raise ValueError("El horario de cierre debe ser después del de inicio.")
+                motivo_txt = (datos.get("comentario") or "").strip()[:300]
+                if len(motivo_txt) < 3:
+                    raise ValueError("Indica por qué se reprograma.")
+                sets.update(fecha_entrega=fecha, hora_inicio=ini, hora_cierre=fin, motivo=None)
+                nuevo = "asignado" if d["chofer"] else "solicitado"
+                comentario = (f"Reprogramado del {d['fecha_entrega'].strftime('%d-%m')} al {fecha.strftime('%d-%m')}"
+                              f" ({ini.strftime('%H:%M')}–{fin.strftime('%H:%M')}): {motivo_txt}")
+
+            elif accion == "cancelar":
+                if antes in ("realizado", "cancelado"):
+                    raise ValueError("Ese despacho ya está cerrado.")
+                txt = (datos.get("comentario") or "").strip()[:300]
+                if len(txt) < 3:
+                    raise ValueError("Indica por qué se cancela.")
+                nuevo, comentario = "cancelado", f"Cancelado por Logística: {txt}"
+            else:
+                raise ValueError("Acción no válida.")
+
+            sets["estado"] = nuevo
+            cols = ", ".join(f"{k} = %({k})s" for k in sets)
+            cur.execute(f"UPDATE despacho SET {cols}, actualizado_en = now(), actualizado_por = %(u)s WHERE id = %(id)s",
+                        {**sets, "u": usuario, "id": did})
+            cur.execute(
+                "INSERT INTO despacho_evento (despacho_id, usuario, estado_desde, estado_hasta, comentario) VALUES (%s, %s, %s, %s, %s)",
+                (did, usuario, antes, nuevo if nuevo != antes else None, comentario))
+            cur.execute("SELECT * FROM despacho WHERE id = %s", (did,))
+            fila = _fila(cur.fetchone())
+        conn.commit()
+    return fila

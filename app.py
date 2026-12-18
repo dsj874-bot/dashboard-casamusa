@@ -2167,6 +2167,48 @@ def api_despachos():
         return jsonify({"ok": False, "msg": f"No se pudo agendar el despacho: {e}"}), 500
 
 
+@app.route("/logistica/gestion")
+@login_requerido
+def logistica_gestion():
+    return render_template("logistica_gestion.html", active="logistica_gestion",
+                           session_nombre=session.get("nombre"))
+
+
+@app.route("/api/logistica/gestion")
+@login_requerido
+def api_logistica_gestion():
+    import datetime as _d
+    try:
+        f = request.args.get("fecha")
+        fecha = _d.date.fromisoformat(f) if f else data_loader_despachos_pg.hoy()
+        return jsonify(data_loader_despachos_pg.panel(fecha))
+    except ValueError:
+        return jsonify({"error": "Fecha no válida."}), 400
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/logistica/gestion/<int:did>")
+@login_requerido
+def api_logistica_gestion_detalle(did):
+    try:
+        return jsonify(data_loader_despachos_pg.historial(did))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 404
+
+
+@app.route("/api/logistica/gestion/<int:did>/<accion>", methods=["POST"])
+@login_requerido
+def api_logistica_gestion_accion(did, accion):
+    try:
+        fila = data_loader_despachos_pg.gestionar(did, accion, session.get("usuario"), request.get_json(silent=True) or {})
+        return jsonify({"ok": True, "despacho": fila})
+    except ValueError as e:
+        return jsonify({"ok": False, "msg": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "msg": f"No se pudo guardar: {e}"}), 500
+
+
 @app.route("/api/despachos/<int:did>/cancelar", methods=["POST"])
 @login_requerido
 def api_despacho_cancelar(did):

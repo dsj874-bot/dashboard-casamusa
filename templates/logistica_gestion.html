@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+
+{% block title %}Gestión de despachos{% endblock %}
+{% block page_title %}Gestión de despachos{% endblock %}
+{% block page_subtitle %}Asigna chofer, mueve estados y reprograma los despachos agendados en Musa360{% endblock %}
+
+{% block sidebar_nav %}{% include "_logistica_sidebar.html" %}{% endblock %}
+{% block boton_actualizar %}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .lg-wrap { display: flex; flex-direction: column; gap: 14px; }
+  .lg-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  .lg-dia { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .lg-dia h2 { font-size: 18px; margin: 0 6px; color: var(--text); font-weight: 800; min-width: 230px; text-align: center; }
+  .btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 8px 13px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted2); }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.peligro { color: var(--red); border-color: var(--red); background: transparent; }
+  .btn.chico { padding: 5px 10px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn:focus-visible, .lg-chip:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lg-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 6px 13px; color: var(--muted2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .lg-chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .lg-fecha { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; padding: 6px 9px; }
+  .lg-act { font-size: 11.5px; color: var(--muted2); }
+
+  .lg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+  .lg-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; box-shadow: var(--card-shadow); }
+  .lg-kpi .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
+  .lg-kpi .t { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted2); margin-top: 3px; }
+  .lg-kpi.alerta { border-color: var(--amber); } .lg-kpi.alerta .v { color: var(--amber); }
+  .lg-kpi.malo { border-color: var(--red); } .lg-kpi.malo .v { color: var(--red); }
+  .lg-kpi.bien .v { color: var(--accent); }
+
+  .lg-carga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted2); }
+  .lg-carga .c { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; color: var(--text); font-weight: 600; }
+  .lg-carga .c b { font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .lg-carga .c.alta { border-color: var(--red); color: var(--red); }
+
+  .lg-atrasados { background: var(--surface); border: 1px solid var(--red); border-radius: 12px; padding: 12px 14px; }
+  .lg-atrasados h3 { margin: 0 0 10px; font-size: 13px; color: var(--red); text-transform: uppercase; letter-spacing: .5px; }
+  .lg-atrasados .lg-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+
+  .lg-tablero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  @media (max-width: 1180px) { .lg-tablero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .lg-tablero { grid-template-columns: 1fr; } }
+  .lg-col { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 9px; min-height: 120px; box-shadow: var(--card-shadow); }
+  .lg-col-cab { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 4px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted-light); }
+  .lg-col-cab .n { background: var(--surface2); border-radius: 999px; padding: 1px 9px; font-variant-numeric: tabular-nums; color: var(--text); }
+  .lg-col.c-asignar .lg-col-cab { color: var(--amber); }
+  .lg-col.c-ruta .lg-col-cab { color: var(--blue); }
+  .lg-col.c-cerrado .lg-col-cab { color: var(--accent); }
+  .lg-vacio { font-size: 12px; color: var(--muted2); text-align: center; padding: 18px 6px; }
+
+  .lg-card { background: var(--surface2); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 10px; padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; }
+  .lg-card.e-solicitado, .lg-card.e-en_preparacion { border-left-color: var(--amber); }
+  .lg-card.e-asignado { border-left-color: var(--blue-light); }
+  .lg-card.e-en_ruta { border-left-color: var(--blue); }
+  .lg-card.e-realizado { border-left-color: var(--accent); opacity: .8; }
+  .lg-card.e-no_realizado { border-left-color: var(--red); }
+  .lg-card.e-cancelado { opacity: .55; }
+  .lg-card .l1 { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted2); }
+  .lg-card .l1 b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .lg-card .l1 > span:first-child { white-space: nowrap; }
+  .lg-card .nom { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.25; cursor: pointer; }
+  .lg-card .nom:hover { text-decoration: underline; }
+  .lg-card .l3 { font-size: 12px; color: var(--muted2); }
+  .lg-card .acc { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .lg-card select { background: var(--surface); border: 1px solid var(--border); border-radius: 7px; color: var(--text); font: inherit; font-size: 12.5px; padding: 5px 7px; max-width: 150px; }
+  .lg-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; border: 1px solid var(--border); color: var(--muted-light); white-space: nowrap; }
+  .lg-tag.prep { color: var(--amber); border-color: var(--amber); }
+  .lg-tag.malo { color: var(--red); border-color: var(--red); }
+  .lg-tag.bien { color: var(--accent); border-color: var(--accent); }
+  .lg-tag.atr { color: var(--red); border-color: var(--red); }
+
+  /* Panel lateral de detalle */
+  .lg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 900; display: none; }
+  .lg-fondo.ver { display: block; }
+  .lg-det { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); background: var(--surface); border-left: 1px solid var(--border); z-index: 901; transform: translateX(100%); transition: transform .2s ease; display: flex; flex-direction: column; }
+  .lg-det.ver { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .lg-det { transition: none; } }
+  .lg-det-cab { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .lg-det-cab h3 { margin: 0; font-size: 17px; color: var(--text); }
+  .lg-det-cuerpo { padding: 14px 18px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .lg-datos { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 13px; }
+  .lg-datos dt { color: var(--muted2); } .lg-datos dd { margin: 0; color: var(--text); word-break: break-word; }
+  .lg-sec { border-top: 1px solid var(--border); padding-top: 12px; }
+  .lg-sec h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted2); }
+  .lg-form { display: flex; flex-direction: column; gap: 8px; }
+  .lg-form .fila { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .lg-form input, .lg-form textarea, .lg-form select { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
+  .lg-form textarea { min-height: 56px; resize: vertical; }
+  .lg-motivos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lg-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .lg-hist li { border-left: 2px solid var(--border); padding-left: 10px; color: var(--text); }
+  .lg-hist small { display: block; color: var(--muted2); }
+  .lg-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 13.5px; z-index: 950; display: none; max-width: 90vw; }
+  .lg-toast.ver { display: block; } .lg-toast.error { background: var(--red); color: #fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="lg-wrap">
+  <div class="lg-barra">
+    <div class="lg-dia">
+      <button class="btn" id="ant" aria-label="Día anterior">◀</button>
+      <h2 id="titulo-dia">—</h2>
+      <button class="btn" id="sig" aria-label="Día siguiente">▶</button>
+      <button class="lg-chip" id="ir-hoy">Hoy</button>
+      <button class="lg-chip" id="ir-manana">Mañana</button>
+      <input type="date" class="lg-fecha" id="fecha" aria-label="Elegir fecha">
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span class="lg-act" id="actualizado"></span>
+      <button class="btn" id="recargar">↻ Actualizar</button>
+    </div>
+  </div>
+
+  <div class="lg-kpis" id="kpis"></div>
+  <div class="lg-carga" id="carga"></div>
+  <div id="atrasados"></div>
+
+  <div class="lg-tablero">
+    <div class="lg-col c-asignar"><div class="lg-col-cab">Por asignar <span class="n" id="n-asignar">0</span></div><div id="col-asignar"></div></div>
+    <div class="lg-col c-asignado"><div class="lg-col-cab">Con chofer <span class="n" id="n-asignado">0</span></div><div id="col-asignado"></div></div>
+    <div class="lg-col c-ruta"><div class="lg-col-cab">En ruta <span class="n" id="n-ruta">0</span></div><div id="col-ruta"></div></div>
+    <div class="lg-col c-cerrado"><div class="lg-col-cab">Cerrados <span class="n" id="n-cerrado">0</span></div><div id="col-cerrado"></div></div>
+  </div>
+</div>
+
+<div class="lg-fondo" id="fondo"></div>
+<aside class="lg-det" id="det" aria-hidden="true" aria-labelledby="det-titulo">
+  <div class="lg-det-cab">
+    <div><h3 id="det-titulo">—</h3><div class="lg-act" id="det-sub"></div></div>
+    <button class="btn chico" id="det-cerrar" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="lg-det-cuerpo" id="det-cuerpo"></div>
+</aside>
+<div class="lg-toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ICONO = { despacho_cliente: '🚚', retiro_proveedor: '📦', devolucion_proveedor: '↩️' };
+  let fecha = null, P = null, abierto = null;
+
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtDia = (iso, op) => new Date(iso + 'T12:00:00').toLocaleDateString('es-CL', op || { weekday: 'long', day: 'numeric', month: 'long' });
+  const mover = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); if (d.getDay() === 0) d.setDate(d.getDate() + (n < 0 ? -1 : 1)); return d.toISOString().slice(0, 10); };
+  function toast(t, err) { const e = $('toast'); e.textContent = t; e.className = 'lg-toast ver' + (err ? ' error' : ''); clearTimeout(e._t); e._t = setTimeout(() => e.className = 'lg-toast', 3200); }
+
+  async function cargar(f) {
+    if (f) fecha = f;
+    try {
+      const r = await fetch('/api/logistica/gestion' + (fecha ? '?fecha=' + fecha : ''));
+      const d = await r.json(); if (d.error) throw new Error(d.error);
+      P = d; fecha = d.fecha; pintar();
+      $('actualizado').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+      if (abierto) abrir(abierto, true);
+    } catch (e) { toast('No se pudo cargar el panel: ' + e.message, true); }
+  }
+
+  function kpi(v, t, cls) { return `<div class="lg-kpi ${cls || ''}"><div class="v">${v}</div><div class="t">${t}</div></div>`; }
+
+  function pintar() {
+    const R = P.resumen;
+    { const t = fmtDia(fecha); $('titulo-dia').textContent = (fecha === P.hoy ? 'Hoy · ' : '') + t.charAt(0).toUpperCase() + t.slice(1); }
+    $('fecha').value = fecha;
+    $('ir-hoy').classList.toggle('sel', fecha === P.hoy);
+    $('ir-manana').classList.toggle('sel', fecha === mover(P.hoy, 1));
+    $('kpis').innerHTML =
+      kpi(R.total, 'Del día') +
+      kpi(R.por_asignar, 'Por asignar', R.por_asignar ? 'alerta' : '') +
+      kpi(R.asignados, 'Con chofer') +
+      kpi(R.en_ruta, 'En ruta') +
+      kpi(R.realizados, 'Realizados', R.realizados ? 'bien' : '') +
+      kpi(R.no_realizados, 'No realizados', R.no_realizados ? 'malo' : '') +
+      kpi(R.atrasados, 'Atrasados', R.atrasados ? 'malo' : '') +
+      kpi(R.sin_chofer_manana, 'Sin chofer ' + fmtDia(R.manana, { weekday: 'short' }), R.sin_chofer_manana ? 'alerta' : '');
+    $('carga').innerHTML = P.carga_chofer.length
+      ? 'Carga por chofer: ' + P.carga_chofer.map(c => `<span class="c${c.alta ? ' alta' : ''}" title="${c.alta ? 'Más de ' + P.carga_alta + ' en el día: el cumplimiento suele caer' : ''}">${esc(c.chofer)}<b>${c.n}</b></span>`).join('')
+      : (R.total ? 'Ningún despacho del día tiene chofer todavía.' : '');
+
+    $('atrasados').innerHTML = P.atrasados.length
+      ? `<div class="lg-atrasados"><h3>⚠ Atrasados de días anteriores (${P.atrasados.length})</h3><div class="lg-lista">${P.atrasados.map(d => card(d, true)).join('')}</div></div>` : '';
+
+    const col = { asignar: [], asignado: [], ruta: [], cerrado: [] };
+    for (const d of P.despachos) {
+      if (['realizado', 'no_realizado', 'cancelado'].includes(d.estado)) col.cerrado.push(d);
+      else if (d.estado === 'en_ruta') col.ruta.push(d);
+      else if (d.chofer) col.asignado.push(d);
+      else col.asignar.push(d);
+    }
+    const vacio = { asignar: 'Nada por asignar 👌', asignado: 'Sin despachos con chofer', ruta: 'Nadie en ruta', cerrado: 'Aún no se cierra ninguno' };
+    for (const k in col) {
+      $('n-' + k).textContent = col[k].length;
+      $('col-' + k).innerHTML = col[k].length ? col[k].map(d => card(d)).join('') : `<div class="lg-vacio">${P.despachos.length ? vacio[k] : (k === 'asignar' ? 'No hay despachos agendados para este día.' : '')}</div>`;
+      $('col-' + k).style.cssText = 'display:flex;flex-direction:column;gap:9px';
+    }
+  }
+
+  function selChofer(d) {
+    const ops = P.choferes.includes(d.chofer) || !d.chofer ? P.choferes : [d.chofer, ...P.choferes];
+    return `<select data-chofer="${d.id}" aria-label="Chofer de ${esc(d.numero)}"><option value="">${d.chofer ? 'Quitar chofer' : 'Asignar chofer…'}</option>`
+      + ops.map(c => `<option${c === d.chofer ? ' selected' : ''}>${esc(c)}</option>`).join('') + `<option value="__otro">Otro…</option></select>`;
+  }
+
+  function card(d, atrasado) {
+    let acc = '';
+    const abiertoEst = ['solicitado', 'en_preparacion', 'asignado', 'en_ruta'].includes(d.estado);
+    if (abiertoEst && d.estado !== 'en_ruta') acc += selChofer(d);
+    if (d.estado === 'solicitado') acc += `<button class="btn chico" data-estado="en_preparacion" data-id="${d.id}">En preparación</button>`;
+    if (d.estado === 'asignado' || (d.estado === 'en_preparacion' && d.chofer)) acc += `<button class="btn chico primario" data-estado="en_ruta" data-id="${d.id}">Salió a ruta</button>`;
+    if (d.estado === 'en_ruta') acc += `<button class="btn chico primario" data-estado="realizado" data-id="${d.id}">✓ Realizado</button><button class="btn chico peligro" data-abrir="${d.id}" data-foco="no">✗ No realizado</button>`;
+    if (d.estado === 'no_realizado' || atrasado) acc += `<button class="btn chico" data-abrir="${d.id}" data-foco="rep">Reprogramar</button>`;
+    let tag = '';
+    if (atrasado) tag = `<span class="lg-tag atr">${esc(fmtDia(d.fecha_entrega, { day: 'numeric', month: 'short' }))}</span>`;
+    else if (d.estado === 'en_preparacion') tag = '<span class="lg-tag prep">En preparación</span>';
+    else if (d.estado === 'realizado') tag = '<span class="lg-tag bien">Realizado</span>';
+    else if (d.estado === 'no_realizado') tag = '<span class="lg-tag malo">No realizado</span>';
+    else if (d.estado === 'cancelado') tag = '<span class="lg-tag">Cancelado</span>';
+    else if (d.chofer && d.estado !== 'en_ruta') tag = '';
+    return `<div class="lg-card e-${esc(d.estado)}">
+      <div class="l1"><span><b>${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</b> · ${esc(d.numero)}</span>${tag}</div>
+      <div class="nom" data-abrir="${d.id}" role="button" tabindex="0">${ICONO[d.tipo] || ''} ${esc(d.nombre)}</div>
+      <div class="l3">${esc(d.comuna)} · desde ${esc(d.sucursal)}${d.chofer && d.estado === 'en_ruta' ? ' · 🚚 ' + esc(d.chofer) : ''}</div>
+      ${acc ? `<div class="acc">${acc}</div>` : ''}
+    </div>`;
+  }
+
+  async function accion(id, acc, datos) {
+    try {
+      const r = await fetch(`/api/logistica/gestion/${id}/${acc}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos || {}) });
+      const d = await r.json().catch(() => ({ ok: false, msg: 'Sin respuesta del servidor.' }));
+      if (!d.ok) { toast(d.msg || 'No se pudo guardar.', true); return false; }
+      toast(`${d.despacho.numero}: ${d.despacho.estado_nombre}${d.despacho.chofer ? ' · ' + d.despacho.chofer : ''}`);
+      await cargar(); return true;
+    } catch (e) { toast('Sin conexión; no se guardó.', true); return false; }
+  }
+
+  document.addEventListener('change', async e => {
+    const s = e.target.closest('select[data-chofer]'); if (!s) return;
+    let v = s.value;
+    if (v === '__otro') { v = (prompt('Nombre del chofer:') || '').trim(); if (!v) { pintar(); return; } }
+    accion(s.dataset.chofer, 'chofer', { chofer: v });
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-estado]');
+    if (b && b.dataset.id) { b.disabled = true; accion(b.dataset.id, 'estado', { estado: b.dataset.estado }); return; }
+    const a = e.target.closest('[data-abrir]');
+    if (a && !a.closest('#det')) abrir(+a.dataset.abrir, false, a.dataset.foco);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') cerrar();
+    if (e.key === 'Enter' && e.target.matches('.nom[data-abrir]')) abrir(+e.target.dataset.abrir);
+  });
+
+  async function abrir(id, refresco, foco) {
+    abierto = id;
+    const r = await fetch('/api/logistica/gestion/' + id); const h = await r.json();
+    if (h.error) { toast(h.error, true); return; }
+    const d = h.despacho;
+    $('det-titulo').textContent = `${d.numero} · ${d.nombre}`;
+    $('det-sub').textContent = `${d.tipo_nombre} · ${d.estado_nombre}`;
+    const abiertoEst = ['solicitado', 'en_preparacion', 'asignado', 'en_ruta'].includes(d.estado);
+    const estBtn = (est, txt) => `<button class="btn chico" data-det-estado="${est}">${txt}</button>`;
+    $('det-cuerpo').innerHTML = `
+      <dl class="lg-datos">
+        <dt>Fecha</dt><dd>${esc(fmtDia(d.fecha_entrega))}, ${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</dd>
+        <dt>${d.tipo === 'despacho_cliente' ? 'OV' : 'OC'}</dt><dd>${esc(d.documento)}</dd>
+        <dt>Sucursal</dt><dd>${esc(d.sucursal)}</dd>
+        <dt>Dirección</dt><dd>${esc(d.direccion)}, ${esc(d.comuna)}</dd>
+        <dt>Contacto</dt><dd>${esc(d.contacto)} · <a href="tel:${esc(d.telefono.replace(/[^\d+]/g, ''))}" style="color:inherit">${esc(d.telefono)}</a></dd>
+        <dt>Chofer</dt><dd>${esc(d.chofer || '—')}</dd>
+        <dt>Agendó</dt><dd>${esc(d.solicitante_nombre || d.solicitante)} · ${esc(d.creado_en)}</dd>
+        ${d.observaciones ? `<dt>Observaciones</dt><dd style="white-space:pre-wrap">${esc(d.observaciones)}</dd>` : ''}
+      </dl>
+      ${abiertoEst ? `<div class="lg-sec"><h4>Cambiar estado</h4><div class="acc" style="display:flex;gap:6px;flex-wrap:wrap">
+        ${d.estado !== 'solicitado' ? estBtn('solicitado', 'Volver a solicitado') : ''}
+        ${d.estado !== 'en_preparacion' ? estBtn('en_preparacion', 'En preparación') : ''}
+        ${d.chofer && d.estado !== 'asignado' ? estBtn('asignado', 'Asignado a chofer') : ''}
+        ${d.chofer && d.estado !== 'en_ruta' ? estBtn('en_ruta', 'En ruta') : ''}
+        ${d.chofer ? estBtn('realizado', '✓ Realizado') : ''}
+      </div></div>
+      <div class="lg-sec" id="sec-no"><h4>No realizado</h4><div class="lg-form">
+        <div class="lg-motivos" id="motivos">${Object.entries(P.motivos).map(([k, v]) => `<button type="button" class="lg-chip" data-motivo="${k}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(v.replace(/^Problema (de )?/, '')))}</button>`).join('')}</div>
+        <textarea id="no-txt" placeholder="¿Qué pasó? Ej.: cliente no estaba, dirección errónea, faltó producto"></textarea>
+        <button class="btn peligro" id="btn-no">Marcar no realizado</button></div></div>` : ''}
+      ${d.estado !== 'realizado' ? `<div class="lg-sec" id="sec-rep"><h4>Reprogramar</h4><div class="lg-form">
+        <div class="fila"><input type="date" id="rep-fecha" min="${P.hoy}" value="${d.fecha_entrega < P.hoy ? P.hoy : d.fecha_entrega}" aria-label="Nueva fecha"><input type="time" id="rep-ini" value="${esc(d.hora_inicio)}" aria-label="Desde"><input type="time" id="rep-fin" value="${esc(d.hora_cierre)}" aria-label="Hasta"></div>
+        <input id="rep-txt" placeholder="Motivo (ej.: cliente pidió cambio)">
+        <button class="btn" id="btn-rep">Reprogramar</button></div></div>` : ''}
+      ${d.estado !== 'realizado' && d.estado !== 'cancelado' ? `<div class="lg-sec"><h4>Cancelar</h4><div class="lg-form">
+        <input id="can-txt" placeholder="Motivo de la cancelación"><button class="btn peligro" id="btn-can">Cancelar despacho</button></div></div>` : ''}
+      <div class="lg-sec"><h4>Historial</h4><ul class="lg-hist">${h.eventos.map(ev =>
+        `<li>${esc(ev.comentario || ev.estado_hasta || '')}${ev.estado_hasta && ev.comentario ? ' → ' + esc(ev.estado_hasta) : ''}<small>${esc(ev.cuando)} · ${esc(ev.usuario)}</small></li>`).join('')}</ul></div>`;
+    let motivo = null;
+    $('det-cuerpo').querySelectorAll('[data-motivo]').forEach(b => b.onclick = () => { motivo = b.dataset.motivo; $('det-cuerpo').querySelectorAll('[data-motivo]').forEach(x => x.classList.toggle('sel', x === b)); });
+    $('det-cuerpo').querySelectorAll('[data-det-estado]').forEach(b => b.onclick = () => accion(id, 'estado', { estado: b.dataset.detEstado }));
+    if ($('btn-no')) $('btn-no').onclick = () => accion(id, 'no_realizado', { motivo, comentario: $('no-txt').value });
+    if ($('btn-rep')) $('btn-rep').onclick = async () => { if (await accion(id, 'reprogramar', { fecha: $('rep-fecha').value, hora_inicio: $('rep-ini').value, hora_cierre: $('rep-fin').value, comentario: $('rep-txt').value })) cerrar(); };
+    if ($('btn-can')) $('btn-can').onclick = async () => { if (confirm('¿Cancelar este despacho?') && await accion(id, 'cancelar', { comentario: $('can-txt').value })) cerrar(); };
+    if (!refresco) {
+      $('det').classList.add('ver'); $('det').setAttribute('aria-hidden', 'false'); $('fondo').classList.add('ver');
+      const sec = foco === 'no' ? $('sec-no') : foco === 'rep' ? $('sec-rep') : null;
+      if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+      $('det-cerrar').focus();
+    }
+  }
+  function cerrar() { abierto = null; $('det').classList.remove('ver'); $('det').setAttribute('aria-hidden', 'true'); $('fondo').classList.remove('ver'); }
+  $('det-cerrar').onclick = cerrar; $('fondo').onclick = cerrar;
+
+  $('ant').onclick = () => cargar(mover(fecha, -1));
+  $('sig').onclick = () => cargar(mover(fecha, 1));
+  $('ir-hoy').onclick = () => cargar(P.hoy);
+  $('ir-manana').onclick = () => cargar(mover(P.hoy, 1));
+  $('fecha').onchange = () => $('fecha').value && cargar($('fecha').value);
+  $('recargar').onclick = () => cargar();
+  setInterval(() => { if (!document.hidden && !abierto) cargar(); }, 60000);
+  cargar();
+})();
+</script>
+{% endblock %}
