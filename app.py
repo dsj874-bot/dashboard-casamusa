@@ -76,6 +76,7 @@ import data_loader_sugerido_pg
 import data_loader_compra_prioritarios_pg
 # Logistica: lee en vivo la planilla de despachos de Google Sheets
 import data_loader_logistica
+import data_loader_despachos_pg
 # Solicitudes de Control de Inventario (migracion 017)
 import data_loader_solicitudes_pg
 # Cotizaciones del ERP: embudo, seguimiento, perdidas y no creados (migracion 018)
@@ -481,6 +482,8 @@ PREFIJOS_PERMITIDOS_VENDEDOR = (
     "/login", "/logout", "/static/",
     # CRM de proyectos: la ruta misma revisa que el vendedor este en el piloto.
     "/crm", "/api/crm",
+    # Agendar despachos (2026-12-18): cada vendedor agenda y ve los suyos.
+    "/despachos", "/api/despachos",
 )
 
 
@@ -536,7 +539,7 @@ def inject_es_admin():
             + PREFIJOS_RESTRINGIDOS_SOLICITUDES + PREFIJOS_RESTRINGIDOS_LOGISTICA
             + PREFIJOS_RESTRINGIDOS_COTIZACIONES + PREFIJOS_RESTRINGIDOS_AGENTE
             + PREFIJOS_RESTRINGIDOS_FINANZAS + PREFIJOS_RESTRINGIDOS_ULTIMA_LINEA + PREFIJOS_CRM
-            + PREFIJOS_RESTRINGIDOS_COTIZADOR
+            + PREFIJOS_RESTRINGIDOS_COTIZADOR + ("/despachos",)
         ),
         # Resumen de Adquisiciones tiene su propio "Datos al", separado
         # del de Ventas (ver _fecha_corte_adq_sesion()).
@@ -689,6 +692,8 @@ AREAS = [
     # CRM de proyectos (2026-11-26): area propia, no dentro de Comercial (pedido del usuario).
     {"slug": "crm",           "nombre": "CRM Proyectos", "icono": "🤝", "url": "/crm",           "activo": True},
     {"slug": "cotizador",     "nombre": "Cotizador",     "icono": "🧾", "url": "/cotizador",     "activo": True},
+    # Agendar despachos (2026-12-18): abierta a todas las cuentas.
+    {"slug": "despachos",     "nombre": "Agendar Despachos", "icono": "📅", "url": "/despachos/agendar", "activo": True},
 ]
 
 
@@ -705,7 +710,7 @@ def inicio():
         # admin_adquisiciones, ver USUARIOS_INVENTARIO/USUARIOS_ADQUISICIONES).
         areas_visibles = [
             a for a in AREAS
-            if a["slug"] == "comercial"
+            if a["slug"] in ("comercial", "despachos")
             or (a["slug"] == "solicitudes" and usuario in USUARIOS_SOLICITUDES)
             or (a["slug"] == "logistica" and usuario in USUARIOS_LOGISTICA)
             or (a["slug"] == "inventario" and usuario in USUARIOS_INVENTARIO)
@@ -2094,6 +2099,85 @@ def api_logistica():
         ))
     except Exception as e:
         return jsonify({"error": f"No se pudo leer la planilla de logística: {e}"}), 500
+
+
+# ══════════════════════════════════════════════════════
+#  AGENDAR DESPACHOS (2026-12-18) -- reemplaza el formulario de Google.
+#  Abierto a todas las cuentas. Alcance de la lista: Logistica/gerencia ve
+#  todo; jefe de sucursal, su(s) sucursal(es); el resto, lo que agendo.
+# ══════════════════════════════════════════════════════
+def _desp_alcance():
+    if session.get("usuario") in USUARIOS_LOGISTICA:
+        return "todos", None
+    suc = session.get("sucursal")
+    if suc and not session.get("vendedor"):
+        return "sucursal", (suc if isinstance(suc, list) else [suc])
+    return "propios", None
+
+
+@app.route("/despachos")
+@login_requerido
+def despachos_inicio():
+    return redirect(url_for("despachos_agendar"))
+
+
+@app.route("/despachos/agendar")
+@login_requerido
+def despachos_agendar():
+    return render_template("despacho_agendar.html", active="despachos_agendar", alcance=_desp_alcance()[0],
+                           session_nombre=session.get("nombre"))
+
+
+@app.route("/despachos/mis_despachos")
+@login_requerido
+def despachos_lista():
+    alcance, _ = _desp_alcance()
+    return render_template("despachos_lista.html", active="despachos_lista", alcance=alcance,
+                           session_nombre=session.get("nombre"))
+
+
+@app.route("/api/despachos/config")
+@login_requerido
+def api_despachos_config():
+    return jsonify(data_loader_despachos_pg.config(session.get("usuario"), session.get("sucursal")))
+
+
+@app.route("/api/despachos", methods=["GET", "POST"])
+@login_requerido
+def api_despachos():
+    if request.method == "GET":
+        try:
+            alcance, sucs = _desp_alcance()
+            return jsonify(data_loader_despachos_pg.listar(
+                session.get("usuario"), alcance, sucs,
+                desde=request.args.get("desde") or None,
+                hasta=request.args.get("hasta") or None,
+                estado=request.args.get("estado") or None,
+            ))
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+    try:
+        datos = request.get_json(silent=True) or {}
+        did, numero = data_loader_despachos_pg.crear(datos, session.get("usuario"), session.get("nombre"))
+        return jsonify({"ok": True, "id": did, "numero": numero,
+                        "msg": f"Despacho {numero} agendado. Logística ya lo ve."})
+    except ValueError as e:
+        return jsonify({"ok": False, "msg": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "msg": f"No se pudo agendar el despacho: {e}"}), 500
+
+
+@app.route("/api/despachos/<int:did>/cancelar", methods=["POST"])
+@login_requerido
+def api_despacho_cancelar(did):
+    try:
+        data_loader_despachos_pg.cancelar(did, session.get("usuario"),
+                                          (request.get_json(silent=True) or {}).get("motivo"))
+        return jsonify({"ok": True, "msg": "Despacho cancelado."})
+    except ValueError as e:
+        return jsonify({"ok": False, "msg": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "msg": f"No se pudo cancelar: {e}"}), 500
 
 
 @app.route("/bodega")

@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+
+{% block title %}Agendar despacho{% endblock %}
+{% block page_title %}Agendar despacho{% endblock %}
+{% block page_subtitle %}Despachos a cliente y retiros de proveedor · Logística lo ve apenas lo envías{% endblock %}
+
+{% block sidebar_nav %}{% include "_despachos_sidebar.html" %}{% endblock %}
+{% block boton_actualizar %}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .da-wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .da-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .da-titulo { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 12px; }
+  .da-tipos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 620px) { .da-tipos { grid-template-columns: 1fr; } }
+  .da-tipo {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 10px;
+    color: var(--text); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .da-tipo .ic { font-size: 20px; }
+  .da-tipo.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: rgba(34,163,71,.08); }
+
+  .da-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .da-fila + .da-fila, .da-campo + .da-fila, .da-fila + .da-campo { margin-top: 12px; }
+  @media (max-width: 620px) { .da-fila { grid-template-columns: 1fr; } }
+  .da-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .da-campo label { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .da-campo label .ob { color: var(--red); margin-left: 3px; }
+  .da-campo input, .da-campo select, .da-campo textarea {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+    font: inherit; font-size: 15px; padding: 10px 12px; width: 100%; box-sizing: border-box;
+  }
+  .da-campo textarea { min-height: 80px; resize: vertical; }
+  .da-campo input:focus-visible, .da-campo select:focus-visible, .da-campo textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .da-ayuda { font-size: 12px; color: var(--muted2); }
+  .da-ayuda.alerta { color: var(--yellow, #e0a800); }
+
+  .da-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .da-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 8px 15px; color: var(--muted2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .da-chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .da-chip.chico { font-size: 12.5px; padding: 6px 12px; font-weight: 500; }
+  .da-tipo:focus-visible, .da-chip:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 10px 14px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 15px; padding: 13px 18px; width: 100%; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .da-msg { display: none; border-radius: 10px; padding: 12px 14px; font-size: 14px; margin-top: 12px; line-height: 1.5; }
+  .da-msg.ver { display: block; }
+  .da-msg.error { background: rgba(239,68,68,.1); border: 1px solid var(--red); color: var(--red); }
+
+  .da-ok { text-align: center; padding: 28px 20px; }
+  .da-ok .num { font-size: 30px; font-weight: 800; color: var(--accent); margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+  .da-ok .det { color: var(--muted2); font-size: 14px; line-height: 1.6; margin-bottom: 18px; }
+  .da-ok .acc { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .oculto { display: none !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="da-wrap">
+
+  <form id="form" novalidate class="da-wrap" style="gap:16px">
+    <div class="da-card">
+      <div class="da-titulo">Tipo de solicitud</div>
+      <div class="da-tipos" id="tipos" role="radiogroup" aria-label="Tipo de solicitud"></div>
+    </div>
+
+    <div class="da-card">
+      <div class="da-titulo">Cuándo y desde dónde</div>
+      <div class="da-fila">
+        <div class="da-campo">
+          <label for="f-fecha">Fecha de entrega<span class="ob">*</span></label>
+          <input type="date" id="f-fecha" required>
+          <div class="da-ayuda" id="ayuda-fecha"></div>
+        </div>
+        <div class="da-campo">
+          <label>Sucursal de origen<span class="ob">*</span></label>
+          <div class="da-chips" id="sucursales" role="radiogroup" aria-label="Sucursal de origen"></div>
+        </div>
+      </div>
+      <div class="da-campo" style="margin-top:14px">
+        <label>Horario de recepción<span class="ob">*</span></label>
+        <div class="da-chips" id="rangos" style="margin-bottom:8px">
+          <button type="button" class="da-chip chico" data-ini="09:00" data-fin="13:00">Mañana 09–13</button>
+          <button type="button" class="da-chip chico" data-ini="14:00" data-fin="18:00">Tarde 14–18</button>
+          <button type="button" class="da-chip chico" data-ini="09:00" data-fin="18:00">Todo el día 09–18</button>
+        </div>
+        <div class="da-fila" style="margin-top:0">
+          <div class="da-campo"><label for="f-ini">Desde</label><input type="time" id="f-ini" required></div>
+          <div class="da-campo"><label for="f-fin">Hasta</label><input type="time" id="f-fin" required></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="da-card">
+      <div class="da-titulo" id="titulo-quien">Cliente y destino</div>
+      <div class="da-fila">
+        <div class="da-campo"><label for="f-nombre" id="lbl-nombre">Cliente<span class="ob">*</span></label><input id="f-nombre" autocomplete="off" maxlength="150" required></div>
+        <div class="da-campo"><label for="f-documento" id="lbl-documento">N° de OV<span class="ob">*</span></label><input id="f-documento" autocomplete="off" maxlength="60" required></div>
+      </div>
+      <div class="da-fila">
+        <div class="da-campo"><label for="f-direccion">Dirección de destino<span class="ob">*</span></label><input id="f-direccion" autocomplete="off" maxlength="250" placeholder="Calle, número, depto/oficina" required></div>
+        <div class="da-campo"><label for="f-comuna">Comuna de destino<span class="ob">*</span></label><select id="f-comuna" required></select></div>
+      </div>
+      <div class="da-fila">
+        <div class="da-campo"><label for="f-contacto">Persona de contacto<span class="ob">*</span></label><input id="f-contacto" autocomplete="off" maxlength="120" required></div>
+        <div class="da-campo"><label for="f-telefono">Teléfono de contacto<span class="ob">*</span></label><input id="f-telefono" type="tel" inputmode="tel" autocomplete="off" maxlength="40" placeholder="+56 9 1234 5678" required></div>
+      </div>
+      <div class="da-campo" style="margin-top:12px">
+        <label for="f-obs">Observaciones</label>
+        <textarea id="f-obs" maxlength="1000" placeholder="Restricciones horarias, condiciones de retiro, cómo llegar, piso, etc."></textarea>
+      </div>
+    </div>
+
+    <div>
+      <button type="submit" class="btn primario" id="btn-enviar">Agendar</button>
+      <div class="da-msg error" id="msg" role="alert"></div>
+    </div>
+  </form>
+
+  <div class="da-card da-ok oculto" id="exito" role="status">
+    <div style="font-size:13px;color:var(--muted)">Despacho agendado</div>
+    <div class="num" id="ok-num"></div>
+    <div class="det" id="ok-det"></div>
+    <div class="acc">
+      <button type="button" class="btn" id="btn-otro">Agendar otro</button>
+      <a class="btn" href="/despachos/mis_despachos">Ver mis despachos</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ICONOS = { despacho_cliente: '🚚', retiro_proveedor: '📦', devolucion_proveedor: '↩️' };
+  let cfg = null, tipo = null, sucursal = null;
+
+  function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function pintarTipos() {
+    $('tipos').innerHTML = cfg.tipos.map(t =>
+      `<button type="button" class="da-tipo${t.valor === tipo ? ' sel' : ''}" role="radio" aria-checked="${t.valor === tipo}" data-v="${t.valor}"><span class="ic">${ICONOS[t.valor] || ''}</span>${esc(t.nombre)}</button>`).join('');
+    const esCliente = tipo !== 'retiro_proveedor' && tipo !== 'devolucion_proveedor';
+    $('lbl-nombre').innerHTML = (esCliente ? 'Cliente' : 'Proveedor') + '<span class="ob">*</span>';
+    $('lbl-documento').innerHTML = (esCliente ? 'N° de OV' : 'N° de OC') + '<span class="ob">*</span>';
+    $('titulo-quien').textContent = esCliente ? 'Cliente y destino' : 'Proveedor y dirección';
+  }
+  function pintarSucursales() {
+    $('sucursales').innerHTML = cfg.sucursales.map(s =>
+      `<button type="button" class="da-chip${s === sucursal ? ' sel' : ''}" role="radio" aria-checked="${s === sucursal}" data-v="${s}">${s}</button>`).join('');
+  }
+  function pintarComunas() {
+    const op = (v) => `<option value="${esc(v)}">${esc(v)}</option>`;
+    $('f-comuna').innerHTML = '<option value="">Elige…</option>'
+      + '<optgroup label="Región Metropolitana">' + cfg.comunas_rm.map(op).join('') + '</optgroup>'
+      + '<optgroup label="Fuera de Santiago (región)">' + cfg.regiones.map(op).join('') + '</optgroup>'
+      + '<optgroup label="Otro">' + op(cfg.transporte) + '</optgroup>';
+  }
+  function revisarFecha() {
+    const v = $('f-fecha').value, a = $('ayuda-fecha');
+    a.className = 'da-ayuda'; a.textContent = '';
+    if (!v) return;
+    const d = new Date(v + 'T12:00:00');
+    const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+    if (d.getDay() === 0) { a.className = 'da-ayuda alerta'; a.textContent = 'Es domingo: no hay despachos.'; return; }
+    a.textContent = dias[d.getDay()][0].toUpperCase() + dias[d.getDay()].slice(1) + (v === cfg.hoy ? ' · hoy' : '');
+  }
+
+  $('tipos').addEventListener('click', e => { const b = e.target.closest('.da-tipo'); if (b) { tipo = b.dataset.v; pintarTipos(); } });
+  $('sucursales').addEventListener('click', e => { const b = e.target.closest('.da-chip'); if (b) { sucursal = b.dataset.v; pintarSucursales(); } });
+  $('rangos').addEventListener('click', e => {
+    const b = e.target.closest('.da-chip'); if (!b) return;
+    $('f-ini').value = b.dataset.ini; $('f-fin').value = b.dataset.fin;
+    document.querySelectorAll('#rangos .da-chip').forEach(x => x.classList.toggle('sel', x === b));
+  });
+  ['f-ini', 'f-fin'].forEach(id => $(id).addEventListener('input', () => document.querySelectorAll('#rangos .da-chip').forEach(x => x.classList.remove('sel'))));
+  $('f-fecha').addEventListener('change', revisarFecha);
+
+  function error(t) { const m = $('msg'); m.textContent = t; m.classList.add('ver'); m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('msg').classList.remove('ver');
+    if (!tipo) return error('Elige el tipo de solicitud.');
+    if (!$('f-fecha').value) return error('Indica la fecha de entrega.');
+    if (!sucursal) return error('Elige la sucursal de origen.');
+    if (!$('f-ini').value || !$('f-fin').value) return error('Indica el horario de recepción (desde y hasta).');
+    if ($('f-fin').value <= $('f-ini').value) return error('El horario "hasta" debe ser después del "desde".');
+    const faltan = [['f-nombre', $('lbl-nombre').textContent.replace('*','')], ['f-documento', $('lbl-documento').textContent.replace('*','')],
+      ['f-direccion', 'Dirección de destino'], ['f-comuna', 'Comuna de destino'], ['f-contacto', 'Persona de contacto'], ['f-telefono', 'Teléfono de contacto']]
+      .filter(([id]) => !$(id).value.trim());
+    if (faltan.length) { $(faltan[0][0]).focus(); return error('Falta: ' + faltan.map(f => f[1]).join(', ') + '.'); }
+
+    const btn = $('btn-enviar'); btn.disabled = true; btn.textContent = 'Agendando…';
+    try {
+      const r = await fetch('/api/despachos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        tipo, sucursal, fecha_entrega: $('f-fecha').value, hora_inicio: $('f-ini').value, hora_cierre: $('f-fin').value,
+        nombre: $('f-nombre').value, documento: $('f-documento').value, direccion: $('f-direccion').value,
+        comuna: $('f-comuna').value, contacto: $('f-contacto').value, telefono: $('f-telefono').value,
+        observaciones: $('f-obs').value }) });
+      const d = await r.json().catch(() => ({ ok: false, msg: 'Respuesta inválida del servidor.' }));
+      if (!d.ok) return error(d.msg || 'No se pudo agendar.');
+      const f = new Date($('f-fecha').value + 'T12:00:00');
+      $('ok-num').textContent = d.numero;
+      $('ok-det').innerHTML = `${esc($('f-nombre').value)} · ${esc($('f-comuna').value)}<br>`
+        + `${f.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}, ${$('f-ini').value}–${$('f-fin').value} · desde ${sucursal}`;
+      $('form').classList.add('oculto'); $('exito').classList.remove('oculto');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      error('No hay conexión. Revisa internet e inténtalo de nuevo; no se agendó nada.');
+    } finally { btn.disabled = false; btn.textContent = 'Agendar'; }
+  });
+
+  $('btn-otro').addEventListener('click', () => {
+    $('form').reset(); tipo = null; sucursal = cfg.sucursal_sugerida || null;
+    document.querySelectorAll('#rangos .da-chip').forEach(x => x.classList.remove('sel'));
+    $('f-fecha').min = cfg.hoy; revisarFecha(); pintarTipos(); pintarSucursales();
+    $('exito').classList.add('oculto'); $('form').classList.remove('oculto'); window.scrollTo({ top: 0 });
+  });
+
+  fetch('/api/despachos/config').then(r => r.json()).then(c => {
+    cfg = c; sucursal = c.sucursal_sugerida || null;
+    $('f-fecha').min = c.hoy;
+    pintarTipos(); pintarSucursales(); pintarComunas();
+  }).catch(() => error('No se pudo cargar el formulario. Recarga la página.'));
+})();
+</script>
+{% endblock %}

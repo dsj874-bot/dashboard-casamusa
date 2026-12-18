@@ -763,6 +763,13 @@
       <span class="nav-icon">🤝</span><span class="nav-label"> CRM Proyectos</span>
     </a>
     {% endif %}
+    <div class="nav-section-title">Despachos</div>
+    <a href="/despachos/agendar" class="nav-item {% if active == 'despachos_agendar' %}active{% endif %}">
+      <span class="nav-icon">📅</span><span class="nav-label"> Agendar despacho</span>
+    </a>
+    <a href="/despachos/mis_despachos" class="nav-item {% if active == 'despachos_lista' %}active{% endif %}">
+      <span class="nav-icon">📋</span><span class="nav-label"> Mis despachos</span>
+    </a>
     {% else %}
     <a href="/inicio" class="nav-item" style="border:1px solid var(--border);border-radius:8px;margin-bottom:14px;">
       <span class="nav-icon">🏠</span><span class="nav-label"> Todas las áreas</span>

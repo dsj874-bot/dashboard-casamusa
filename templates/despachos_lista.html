@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}{% if alcance == 'todos' %}Despachos agendados{% elif alcance == 'sucursal' %}Despachos de mi sucursal{% else %}Mis despachos{% endif %}{% endblock %}
+{% block page_title %}{% if alcance == 'todos' %}Despachos agendados{% elif alcance == 'sucursal' %}Despachos de mi sucursal{% else %}Mis despachos{% endif %}{% endblock %}
+{% block page_subtitle %}{% if alcance == 'propios' %}Los despachos y retiros que agendaste, y en qué estado van{% else %}Despachos y retiros agendados en Musa360{% endif %}{% endblock %}
+
+{% block sidebar_nav %}{% include "_despachos_sidebar.html" %}{% endblock %}
+{% block boton_actualizar %}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .dl-wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .dl-barra { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .dl-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .dl-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; color: var(--muted2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .dl-chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dl-chip:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dl-buscar { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font: inherit; font-size: 14px; padding: 8px 12px; min-width: 220px; }
+  .btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 9px 14px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.peligro { color: var(--red); border-color: var(--red); background: transparent; padding: 6px 11px; font-size: 12.5px; }
+
+  .dl-dia { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 8px 2px -4px; display: flex; gap: 8px; align-items: baseline; }
+  .dl-dia b { color: var(--text); font-size: 13px; letter-spacing: .3px; }
+  .dl-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; }
+  .dl-card.cerrado { opacity: .62; }
+  .dl-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .dl-num { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+  .dl-tipo { font-size: 12px; color: var(--muted2); }
+  .dl-nombre { font-size: 15px; font-weight: 700; color: var(--text); grid-column: 1 / -1; }
+  .dl-det { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; font-size: 13px; color: var(--muted2); }
+  .dl-det span b { color: var(--text); font-weight: 600; }
+  .dl-obs { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted2); background: var(--surface2); border-radius: 8px; padding: 7px 10px; white-space: pre-wrap; }
+  .dl-pie { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+
+  .pill { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; border: 1px solid transparent; }
+  .pill.solicitado     { background: rgba(59,130,246,.12); color: #60a5fa; border-color: rgba(59,130,246,.35); }
+  .pill.en_preparacion, .pill.asignado, .pill.en_ruta { background: rgba(234,179,8,.12); color: #eab308; border-color: rgba(234,179,8,.35); }
+  .pill.realizado      { background: rgba(34,163,71,.12); color: var(--accent); border-color: rgba(34,163,71,.4); }
+  .pill.no_realizado   { background: rgba(239,68,68,.12); color: var(--red); border-color: rgba(239,68,68,.4); }
+  .pill.cancelado      { background: var(--surface2); color: var(--muted); border-color: var(--border); }
+
+  .dl-vacio { text-align: center; color: var(--muted2); padding: 40px 20px; background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; }
+  .dl-resumen { font-size: 13px; color: var(--muted2); }
+  .dl-resumen b { color: var(--text); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dl-wrap">
+  <div class="dl-barra">
+    <div class="dl-chips" id="filtros" role="radiogroup" aria-label="Qué mostrar">
+      <button type="button" class="dl-chip sel" data-f="proximos">Próximos</button>
+      <button type="button" class="dl-chip" data-f="hoy">Hoy</button>
+      <button type="button" class="dl-chip" data-f="todos">Todos</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <input class="dl-buscar" id="buscar" type="search" placeholder="Buscar cliente, OV, comuna…" aria-label="Buscar">
+      <a class="btn primario" href="/despachos/agendar">+ Agendar</a>
+    </div>
+  </div>
+  <div class="dl-resumen" id="resumen"></div>
+  <div id="lista" class="dl-wrap" style="gap:12px"><div class="dl-vacio">Cargando…</div></div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const YO = {{ session.get('usuario') | tojson }};
+  const ALCANCE = {{ alcance | tojson }};
+  const CERRADOS = ['realizado', 'no_realizado', 'cancelado'];
+  let datos = [], filtro = 'proximos', hoy = null;
+
+  function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function hoyChile() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); }
+  function nombreDia(iso) {
+    const d = new Date(iso + 'T12:00:00');
+    const t = d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+    return iso === hoy ? 'Hoy · ' + t : t;
+  }
+
+  function pintar() {
+    const q = $('buscar').value.trim().toLowerCase();
+    let v = datos.filter(d => {
+      if (filtro === 'proximos' && (d.fecha_entrega < hoy || CERRADOS.includes(d.estado))) return false;
+      if (filtro === 'hoy' && d.fecha_entrega !== hoy) return false;
+      if (q && ![d.numero, d.nombre, d.documento, d.comuna, d.direccion, d.contacto, d.solicitante_nombre, d.sucursal]
+        .some(x => String(x || '').toLowerCase().includes(q))) return false;
+      return true;
+    });
+    if (filtro !== 'todos') v = v.slice().sort((a, b) => a.fecha_entrega.localeCompare(b.fecha_entrega) || a.hora_inicio.localeCompare(b.hora_inicio));
+    const abiertos = v.filter(d => !CERRADOS.includes(d.estado)).length;
+    $('resumen').innerHTML = v.length ? `<b>${v.length}</b> ${v.length === 1 ? 'despacho' : 'despachos'}${abiertos !== v.length ? ` · <b>${abiertos}</b> pendientes` : ''}` : '';
+    if (!v.length) {
+      $('lista').innerHTML = `<div class="dl-vacio">${datos.length ? 'No hay despachos con este filtro.' : 'Todavía no hay despachos agendados.'}<br><br><a class="btn primario" href="/despachos/agendar">Agendar un despacho</a></div>`;
+      return;
+    }
+    let html = '', dia = null;
+    for (const d of v) {
+      if (d.fecha_entrega !== dia) { dia = d.fecha_entrega; html += `<div class="dl-dia"><b>${esc(nombreDia(dia))}</b></div>`; }
+      const puedeCancelar = d.solicitante === YO && d.estado === 'solicitado';
+      html += `<div class="dl-card${CERRADOS.includes(d.estado) ? ' cerrado' : ''}">
+        <div class="dl-cab"><span class="dl-num">${esc(d.numero)}</span><span class="dl-tipo">${esc(d.tipo_nombre)} · desde ${esc(d.sucursal)}</span></div>
+        <div><span class="pill ${esc(d.estado)}">${esc(d.estado_nombre)}</span></div>
+        <div class="dl-nombre">${esc(d.nombre)}</div>
+        <div class="dl-det">
+          <span>${d.tipo === 'despacho_cliente' ? 'OV' : 'OC'} <b>${esc(d.documento)}</b></span>
+          <span>🕘 <b>${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</b></span>
+          <span>📍 <b>${esc(d.direccion)}</b>, ${esc(d.comuna)}</span>
+          <span>👤 <b>${esc(d.contacto)}</b> · <a href="tel:${esc(d.telefono.replace(/[^\d+]/g, ''))}" style="color:inherit">${esc(d.telefono)}</a></span>
+          ${d.chofer ? `<span>🚚 Chofer <b>${esc(d.chofer)}</b></span>` : ''}
+        </div>
+        ${d.observaciones ? `<div class="dl-obs">${esc(d.observaciones)}</div>` : ''}
+        <div class="dl-pie"><span>Agendado ${esc(d.creado_en)}${ALCANCE !== 'propios' ? ' por ' + esc(d.solicitante_nombre || d.solicitante) : ''}</span>
+          ${puedeCancelar ? `<button type="button" class="btn peligro" data-cancelar="${d.id}" data-num="${esc(d.numero)}">Cancelar</button>` : ''}</div>
+      </div>`;
+    }
+    $('lista').innerHTML = html;
+  }
+
+  async function cargar() {
+    hoy = hoyChile();
+    try {
+      const r = await fetch('/api/despachos');
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      datos = d; pintar();
+    } catch (e) {
+      $('lista').innerHTML = `<div class="dl-vacio">No se pudieron cargar los despachos. Recarga la página.</div>`;
+    }
+  }
+
+  $('filtros').addEventListener('click', e => {
+    const b = e.target.closest('.dl-chip'); if (!b) return;
+    filtro = b.dataset.f;
+    document.querySelectorAll('#filtros .dl-chip').forEach(x => x.classList.toggle('sel', x === b));
+    pintar();
+  });
+  $('buscar').addEventListener('input', pintar);
+  $('lista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-cancelar]'); if (!b) return;
+    if (!confirm(`¿Cancelar el despacho ${b.dataset.num}? Logística dejará de verlo como pendiente.`)) return;
+    b.disabled = true;
+    const r = await fetch(`/api/despachos/${b.dataset.cancelar}/cancelar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const d = await r.json().catch(() => ({ ok: false, msg: 'Sin respuesta del servidor.' }));
+    if (!d.ok) { alert(d.msg || 'No se pudo cancelar.'); b.disabled = false; return; }
+    cargar();
+  });
+  cargar();
+})();
+</script>
+{% endblock %}
