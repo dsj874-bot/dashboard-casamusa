@@ -150,6 +150,10 @@ GERENTES = {
     # nombre tal cual viene en ventas.vendedor. Solo ven Vta del Mes
     # (con su acumulado), filtrada a su propia venta y sin margen -- ver
     # PREFIJOS_PERMITIDOS_VENDEDOR y _vendedor_forzado().
+    # Asistente de venta San Isidro (2026-12-18): Comercial de San Isidro
+    # (SE + CMD) + Logistica (agendar y ver los despachos de SI). Clave
+    # provisoria: cambiarla al entregarla.
+    "asistente.si": {"password": "Musa3970e", "nombre": "Asistente San Isidro", "sucursal": ["SE", "CMD"]},
     "mgatica.mp":   {"password": "Musa7863j", "nombre": "Marcelo Gatica",   "vendedor": "MARCELO GATICA"},
     "mescalona.mp": {"password": "Musa4978s", "nombre": "Marlene Escalona", "vendedor": "MARLENE ESCALONA"},
     "fcorrea.ch":   {"password": "Musa8529x", "nombre": "Francisca Correa", "vendedor": "FRANCISCA CORREA"},
@@ -2115,7 +2119,9 @@ def _desp_alcance():
         return "todos", None
     suc = session.get("sucursal")
     if suc and not session.get("vendedor"):
-        return "sucursal", (suc if isinstance(suc, list) else [suc])
+        sucs = suc if isinstance(suc, list) else [suc]
+        # En ventas San Isidro son SE/CMD/CANAL DIGITAL/OF; en despachos es "SI".
+        return "sucursal", sorted({"SI" if x in ("SE", "CMD", "CANAL DIGITAL", "OF") else x for x in sucs})
     return "propios", None
 
 
@@ -2143,7 +2149,9 @@ def despachos_lista():
 @app.route("/api/despachos/config")
 @login_requerido
 def api_despachos_config():
-    return jsonify(data_loader_despachos_pg.config(session.get("usuario"), session.get("sucursal")))
+    alcance, sucs = _desp_alcance()
+    return jsonify(data_loader_despachos_pg.config(
+        session.get("usuario"), sucs[0] if alcance == "sucursal" and len(sucs) == 1 else session.get("sucursal")))
 
 
 @app.route("/api/despachos", methods=["GET", "POST"])
