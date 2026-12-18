@@ -4,7 +4,7 @@
 {% block page_title %}Agendar despacho{% endblock %}
 {% block page_subtitle %}Despachos a cliente y retiros de proveedor · Logística lo ve apenas lo envías{% endblock %}
 
-{% block sidebar_nav %}{% include "_despachos_sidebar.html" %}{% endblock %}
+{% block sidebar_nav %}{% include "_logistica_sidebar.html" %}{% endblock %}
 {% block boton_actualizar %}{% endblock %}
 
 {% block extra_head %}
@@ -126,7 +126,7 @@
     <div class="det" id="ok-det"></div>
     <div class="acc">
       <button type="button" class="btn" id="btn-otro">Agendar otro</button>
-      <a class="btn" href="/despachos/mis_despachos">Ver mis despachos</a>
+      {% if es_logistica %}<a class="btn" href="/logistica/gestion">Ir a gestión</a>{% else %}<a class="btn" href="/despachos/mis_despachos">Ver mis despachos</a>{% endif %}
     </div>
   </div>
 </div>

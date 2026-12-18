@@ -4,7 +4,7 @@
 {% block page_title %}{% if alcance == 'todos' %}Despachos agendados{% elif alcance == 'sucursal' %}Despachos de mi sucursal{% else %}Mis despachos{% endif %}{% endblock %}
 {% block page_subtitle %}{% if alcance == 'propios' %}Los despachos y retiros que agendaste, y en qué estado van{% else %}Despachos y retiros agendados en Musa360{% endif %}{% endblock %}
 
-{% block sidebar_nav %}{% include "_despachos_sidebar.html" %}{% endblock %}
+{% block sidebar_nav %}{% include "_logistica_sidebar.html" %}{% endblock %}
 {% block boton_actualizar %}{% endblock %}
 
 {% block extra_head %}

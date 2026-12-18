@@ -560,6 +560,9 @@ def inject_es_admin():
         # Cuenta de vendedor: menu con solo sus dos pantallas, sin
         # filtros de sucursal/vendedor y sin columnas de margen.
         "es_vendedor": bool(session.get("vendedor")),
+        # Logistica completa (agendar + gestion + indicadores); el resto
+        # solo ve agendar + sus despachos (ver _logistica_sidebar.html).
+        "es_logistica": session.get("usuario") in USUARIOS_LOGISTICA,
         "puede_ver_cotizaciones": session.get("usuario") in USUARIOS_COTIZACIONES,
         "puede_ver_agente": session.get("usuario") in USUARIOS_AGENTE,
         "puede_ver_crm": _crm_perfil() is not None,
@@ -684,7 +687,7 @@ AREAS = [
     {"slug": "adquisiciones", "nombre": "Adquisiciones", "icono": "📦", "url": "/adquisiciones", "activo": True},
     {"slug": "finanzas",      "nombre": "Finanzas",      "icono": "💰", "url": "/finanzas",      "activo": False},
     {"slug": "inventario",    "nombre": "Inventario",    "icono": "🗄️", "url": "/inventario",    "activo": True},
-    {"slug": "logistica",     "nombre": "Logística",     "icono": "🚚", "url": "/logistica",     "activo": True},
+    {"slug": "logistica",     "nombre": "Logística",     "icono": "🚚", "url": "/logistica/gestion", "activo": True},
     {"slug": "bodega",        "nombre": "Bodega",        "icono": "🏭", "url": "/bodega",        "activo": False},
     {"slug": "forecast",      "nombre": "Forecast",      "icono": "🔮", "url": "/forecast",      "activo": True},
     {"slug": "solicitudes",   "nombre": "Solicitudes de Inventario", "icono": "📝", "url": "/solicitudes",   "activo": True},
@@ -692,8 +695,6 @@ AREAS = [
     # CRM de proyectos (2026-11-26): area propia, no dentro de Comercial (pedido del usuario).
     {"slug": "crm",           "nombre": "CRM Proyectos", "icono": "🤝", "url": "/crm",           "activo": True},
     {"slug": "cotizador",     "nombre": "Cotizador",     "icono": "🧾", "url": "/cotizador",     "activo": True},
-    # Agendar despachos (2026-12-18): abierta a todas las cuentas.
-    {"slug": "despachos",     "nombre": "Agendar Despachos", "icono": "📅", "url": "/despachos/agendar", "activo": True},
 ]
 
 
@@ -710,9 +711,8 @@ def inicio():
         # admin_adquisiciones, ver USUARIOS_INVENTARIO/USUARIOS_ADQUISICIONES).
         areas_visibles = [
             a for a in AREAS
-            if a["slug"] in ("comercial", "despachos")
+            if a["slug"] in ("comercial", "logistica")
             or (a["slug"] == "solicitudes" and usuario in USUARIOS_SOLICITUDES)
-            or (a["slug"] == "logistica" and usuario in USUARIOS_LOGISTICA)
             or (a["slug"] == "inventario" and usuario in USUARIOS_INVENTARIO)
             or (a["slug"] == "adquisiciones" and usuario in USUARIOS_ADQUISICIONES)
             or (a["slug"] == "ultima_linea" and usuario in USUARIOS_ULTIMA_LINEA)
@@ -736,6 +736,10 @@ def inicio():
     # la sigue viendo como "en construccion".
     if usuario in USUARIOS_FINANZAS:
         areas_visibles = [dict(a, activo=True) if a["slug"] == "finanzas" else a for a in areas_visibles]
+    # Logistica (2026-12-18): todos entran a agendar despachos; solo
+    # USUARIOS_LOGISTICA ve ademas Gestion e Indicadores.
+    if usuario not in USUARIOS_LOGISTICA:
+        areas_visibles = [dict(a, url="/despachos/agendar") if a["slug"] == "logistica" else a for a in areas_visibles]
     return render_template("inicio.html", areas=areas_visibles, session_nombre=session.get("nombre"))
 
 
