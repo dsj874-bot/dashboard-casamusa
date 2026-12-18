@@ -152,8 +152,8 @@ GERENTES = {
     # PREFIJOS_PERMITIDOS_VENDEDOR y _vendedor_forzado().
     # Asistente de venta San Isidro (2026-12-18): Comercial de San Isidro
     # (SE + CMD) + Logistica (agendar y ver los despachos de SI). Clave
-    # provisoria: cambiarla al entregarla.
-    "asistente.si": {"password": "Musa3970e", "nombre": "Asistente San Isidro", "sucursal": ["SE", "CMD"]},
+    # definida 18-12-2026.
+    "asistentedeventas@casamusa.cl": {"password": "Musa5077t", "nombre": "Asistente de Ventas SI", "sucursal": ["SE", "CMD"]},
     "mgatica.mp":   {"password": "Musa7863j", "nombre": "Marcelo Gatica",   "vendedor": "MARCELO GATICA"},
     "mescalona.mp": {"password": "Musa4978s", "nombre": "Marlene Escalona", "vendedor": "MARLENE ESCALONA"},
     "fcorrea.ch":   {"password": "Musa8529x", "nombre": "Francisca Correa", "vendedor": "FRANCISCA CORREA"},
