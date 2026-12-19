@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block title %}Resumen del día{% endblock %}
+{% block page_title %}Resumen del día{% endblock %}
+{% block page_subtitle %}Lo más importante de ayer, la semana y el mes, para la gerencia{% endblock %}
+
+{% block sidebar_nav %}
+<div class="nav-section-title">Gerencia</div>
+<a href="/gerencia/resumen" class="nav-item active">
+  <span class="nav-icon">📰</span><span class="nav-label"> Resumen del día</span>
+</a>
+<a href="/inicio" class="nav-item">
+  <span class="nav-icon">🏠</span><span class="nav-label"> Ir a las áreas</span>
+</a>
+<a href="/resumen" class="nav-item">
+  <span class="nav-icon">📊</span><span class="nav-label"> Comercial</span>
+</a>
+{% endblock %}
+{% block boton_actualizar %}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .rg { display: flex; flex-direction: column; gap: 16px; max-width: 1240px; }
+  .rg-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .rg-cab h2 { margin: 0; font-size: 22px; font-weight: 800; color: var(--text); text-wrap: balance; }
+  .rg-cab h2::first-letter { text-transform: uppercase; }
+  .rg-cab .meta { font-size: 12px; color: var(--muted2); margin-top: 4px; }
+  .rg-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 9px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted2); }
+  .btn.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .rg-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--card-shadow); min-width: 0; }
+  .rg-card h3 { margin: 0 0 10px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted2); font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
+  .rg-card h3 small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+
+  .rg-hall { display: flex; flex-direction: column; gap: 8px; }
+  .rg-h { display: flex; gap: 10px; align-items: flex-start; background: var(--surface2); border: 1px solid var(--border); border-left: 4px solid var(--muted2); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+  .rg-h.bien { border-left-color: var(--accent); }
+  .rg-h.alerta { border-left-color: var(--amber); }
+  .rg-h .i { flex: none; width: 18px; text-align: center; }
+
+  .rg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+  .rg-kpi .v { font-size: 28px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .rg-kpi .s { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12.5px; color: var(--muted2); }
+  .rg-kpi .s b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pill.up { background: rgba(34,163,71,.14); color: var(--accent); }
+  .pill.down { background: rgba(239,68,68,.13); color: var(--red); }
+
+  .rg-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 12px; }
+  .rg-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+
+  .tabla-wrap { overflow-x: auto; }
+  table.rg-t { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rg-t th { text-align: right; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted2); font-weight: 700; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .rg-t td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+  .rg-t th:first-child, .rg-t td:first-child { text-align: left; }
+  .rg-t td.txt { text-align: left; white-space: normal; min-width: 160px; }
+  .rg-t tr.tot td { font-weight: 800; border-bottom: none; }
+  .rg-t .mg-bajo { color: var(--red); font-weight: 700; }
+  .rg-t .mut { color: var(--muted2); }
+
+  .rg-mini { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed var(--border); color: var(--text); }
+  .rg-mini:last-child { border-bottom: none; }
+  .rg-mini span:first-child { color: var(--muted2); }
+  .rg-mini b { font-variant-numeric: tabular-nums; }
+  .rg-top { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .rg-top div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--text); }
+  .rg-top div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .rg-top small { color: var(--muted2); }
+  .rg-top b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rg-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted2); margin-top: 12px; font-weight: 700; }
+
+  .rg-barras { display: flex; align-items: flex-end; gap: 8px; height: 92px; margin-top: 6px; }
+  .rg-barras .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; min-width: 0; }
+  .rg-barras .b i { display: block; width: 100%; max-width: 46px; background: var(--accent); border-radius: 5px 5px 2px 2px; opacity: .85; }
+  .rg-barras .b.hoy i { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+  .rg-barras .b small { font-size: 10.5px; color: var(--muted2); white-space: nowrap; }
+  .rg-barras .b em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  .rg-carga { padding: 60px 10px; text-align: center; color: var(--muted2); font-size: 14px; }
+  .rg-error { padding: 16px; border: 1px solid var(--red); border-radius: 12px; color: var(--red); }
+  .rg-nota { font-size: 11.5px; color: var(--muted2); line-height: 1.5; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="rg">
+  <div class="rg-cab">
+    <div>
+      <h2 id="rgTitulo">Resumen del día</h2>
+      <div class="meta" id="rgMeta">Preparando el resumen…</div>
+    </div>
+    <div class="rg-acc">
+      {% if puede_recalcular %}<button class="btn" id="rgRecalc" type="button">↻ Recalcular</button>{% endif %}
+      <a class="btn primario" href="/inicio">Ir a las áreas →</a>
+    </div>
+  </div>
+  <div id="rgCuerpo"><div class="rg-carga">Armando el resumen con los datos de ayer… la primera vez del día puede tardar unos segundos.</div></div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nf1 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const nf0 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+  const mm = (v) => {
+    v = Number(v || 0);
+    const sg = v < 0 ? '−' : '', a = Math.abs(v);
+    if (a < 1e6) return sg + '$' + nf0.format(Math.round(a / 1000)) + ' mil';
+    return sg + '$' + nf1.format(a / 1e6) + ' MM';
+  };
+  const pct = (v) => v == null ? '—' : nf1.format(v) + ' %';
+  const varp = (v) => v == null ? '' : `<span class="pill ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : '−'}${nf0.format(Math.abs(v))} %</span>`;
+  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const fecha = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+  const dCorto = (s) => { const f = fecha(s); return `${DIAS[f.getDay()]} ${f.getDate()}`; };
+  const dMes = (s) => { const f = fecha(s); return f.toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }); };
+  const titulo = (s) => String(s || '').toLowerCase().replace(/(^|\s)\S/g, t => t.toUpperCase());
+  const mgCls = (m) => (m != null && m < 20) ? 'mg-bajo' : '';
+  const NOM = { SI: 'San Isidro', MT: 'Matta', MR: 'Manuel Rodríguez', LC: 'Las Condes', CH: 'Chicureo', MP: 'Maipú' };
+
+  function kpi(tit, sub, v, filas) {
+    return `<div class="rg-card rg-kpi"><h3>${tit}<small>${sub}</small></h3><div class="v">${v}</div><div class="s">${filas}</div></div>`;
+  }
+
+  function render(x) {
+    $('rgTitulo').textContent = 'Resumen del ' + x.fecha_texto;
+    $('rgMeta').textContent = `Ventas al ${dMes(x.fecha)} · semana desde el lunes ${fecha(x.lunes).getDate()} · el ajuste del ERP queda fuera del día y la semana, dentro del mes`;
+    const a = x.ayer, s = x.semana, m = x.mes, P = x.procedencia;
+    const imp = (p) => (p && p.Importado) ? p.Importado.participacion : null;
+    let h = '';
+
+    // Hallazgos
+    h += `<div class="rg-card"><h3>Lo principal</h3><div class="rg-hall">` +
+      (x.hallazgos || []).map(k => `<div class="rg-h ${k.tipo}"><span class="i">${k.tipo === 'bien' ? '▲' : k.tipo === 'alerta' ? '!' : '•'}</span><span>${esc(k.texto)}</span></div>`).join('') +
+      `</div></div>`;
+
+    // KPIs
+    h += `<div class="rg-kpis">` +
+      kpi('Ayer', esc(x.fecha_texto), mm(a.venta),
+        `<span>Margen <b>${pct(a.margen)}</b></span><span>Docs <b>${nf0.format(a.docs)}</b></span><span>Importado <b>${pct(imp(P.ayer))}</b></span><span>vs prom. día ${varp(a.var_promedio)}</span>`) +
+      kpi('Semana en curso', 'desde el lunes', mm(s.venta),
+        `<span>Margen <b>${pct(s.margen)}</b></span><span>Docs <b>${nf0.format(s.docs)}</b></span><span>Importado <b>${pct(imp(P.semana))}</b></span><span>vs sem. anterior ${varp(s.var_anterior)}</span>`) +
+      kpi('Mes', esc(x.mes_texto), mm(m.venta),
+        `<span>Margen <b>${pct(m.margen)}</b></span><span>Importado <b>${pct(imp(P.mes))}</b></span><span>vs año anterior ${varp(m.var_ano_anterior)}</span><span>Ajuste ERP <b>${mm(m.ajuste)}</b></span>`) +
+      `</div>`;
+
+    // Sucursales + nacional/importado
+    const sa = Object.fromEntries(a.sucursales.map(r => [r.sucursal, r]));
+    const ss = s.sucursales;
+    let filas = ss.map(r => {
+      const y = sa[r.sucursal] || {};
+      return `<tr><td>${esc(NOM[r.sucursal] || r.sucursal)}</td><td>${y.venta != null ? mm(y.venta) : '—'}</td><td class="${mgCls(y.margen)}">${pct(y.margen)}</td><td>${mm(r.venta)}</td><td class="${mgCls(r.margen)}">${pct(r.margen)}</td></tr>`;
+    }).join('');
+    filas += `<tr class="tot"><td>Total</td><td>${mm(a.venta)}</td><td>${pct(a.margen)}</td><td>${mm(s.venta)}</td><td>${pct(s.margen)}</td></tr>`;
+    const procFila = (nom, p) => {
+      const n = p.Nacional || {}, i = p.Importado || {};
+      return `<tr><td>${nom}</td><td>${mm(n.venta)}</td><td>${pct(n.margen)}</td><td>${mm(i.venta)}</td><td>${pct(i.margen)}</td><td><b>${pct(i.participacion)}</b></td></tr>`;
+    };
+    h += `<div class="rg-2">
+      <div class="rg-card"><h3>Venta por sucursal<small>San Isidro = SE + CMD + Canal Digital</small></h3><div class="tabla-wrap"><table class="rg-t">
+        <thead><tr><th>Sucursal</th><th>Ayer</th><th>Margen</th><th>Semana</th><th>Margen</th></tr></thead><tbody>${filas}</tbody></table></div></div>
+      <div class="rg-card"><h3>Nacional e importado</h3><div class="tabla-wrap"><table class="rg-t">
+        <thead><tr><th>Período</th><th>Nacional</th><th>Margen</th><th>Importado</th><th>Margen</th><th>% imp.</th></tr></thead>
+        <tbody>${procFila('Ayer', P.ayer)}${procFila('Semana', P.semana)}${procFila('Mes', P.mes)}</tbody></table></div>
+        <div class="rg-sub">Semana por día</div>${barras(s.dias, x.fecha)}
+        <div class="rg-sub">Mismo día, semanas anteriores</div>
+        <div class="rg-top">${a.mismo_dia.map(d => `<div><span>${dCorto(d.fecha)} ${fecha(d.fecha).toLocaleDateString('es-CL', { month: 'short' })}</span><b>${mm(d.venta)} <small>· ${pct(d.margen)}</small></b></div>`).join('')}</div>
+      </div></div>`;
+
+    // Cotizaciones / compras / recepciones
+    const Q = x.cotizaciones, C = x.compras, R = x.recepciones;
+    const tipo = (o, k) => (o.por_tipo && o.por_tipo[k]) ? o.por_tipo[k] : null;
+    const ocTipo = (o) => ['PEDIDO', 'STOCK'].map(k => { const t = tipo(o, k); return t ? `${k === 'PEDIDO' ? 'Pedido' : 'Stock'} ${mm(t.monto)} (${t.cantidad})` : ''; }).filter(Boolean).join(' · ') || '—';
+    const recTipo = (o) => ['PEDIDO', 'STOCK'].map(k => { const t = tipo(o, k); return t ? `${k === 'PEDIDO' ? 'Pedido' : 'Stock'} ${mm(t)}` : ''; }).filter(Boolean).join(' · ') || '—';
+    h += `<div class="rg-3">
+      <div class="rg-card"><h3>Cotizaciones</h3>
+        <div class="rg-mini"><span>Ayer</span><b>${nf0.format(Q.ayer.cantidad)} · ${mm(Q.ayer.monto)}</b></div>
+        <div class="rg-mini"><span>Semana</span><b>${nf0.format(Q.semana.cantidad)} · ${mm(Q.semana.monto)}</b></div>
+        <div class="rg-sub">Las más grandes de la semana</div>
+        <div class="rg-top">${Q.semana.top.map(t => `<div><span title="${esc(t.cliente)}">${esc(titulo(t.cliente))} <small>· ${esc(t.sucursal)} · ${esc(titulo((t.vendedor || '').split(' ').slice(0, 2).join(' ')))}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
+      </div>
+      <div class="rg-card"><h3>Compras (OC)</h3>
+        <div class="rg-mini"><span>Ayer</span><b>${nf0.format(C.ayer.cantidad)} · ${mm(C.ayer.monto)}</b></div>
+        <div class="rg-mini"><span></span><small class="rg-nota">${ocTipo(C.ayer)}</small></div>
+        <div class="rg-mini"><span>Semana</span><b>${nf0.format(C.semana.cantidad)} · ${mm(C.semana.monto)}</b></div>
+        <div class="rg-mini"><span></span><small class="rg-nota">${ocTipo(C.semana)}</small></div>
+        <div class="rg-sub">Las más grandes de la semana</div>
+        <div class="rg-top">${C.semana.top.map(t => `<div><span title="${esc(t.proveedor)}">${esc(titulo(t.proveedor))} <small>· ${esc(t.sucursal)} · ${esc(titulo(t.tipo))}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
+      </div>
+      <div class="rg-card"><h3>Recepciones</h3>
+        <div class="rg-mini"><span>Ayer</span><b>${mm(R.ayer.monto)}</b></div>
+        <div class="rg-mini"><span></span><small class="rg-nota">${recTipo(R.ayer)}</small></div>
+        <div class="rg-mini"><span>Semana</span><b>${mm(R.semana.monto)}</b></div>
+        <div class="rg-mini"><span></span><small class="rg-nota">${recTipo(R.semana)}</small></div>
+        <div class="rg-sub">Lo más grande de la semana</div>
+        <div class="rg-top">${R.semana.top.map(t => `<div><span title="${esc(t.proveedor)}">${esc(titulo(t.proveedor))} <small>· ${esc(t.sucursal)}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
+      </div></div>`;
+
+    // Inventario + despachos + top docs
+    const I = x.inventario, D = x.despachos;
+    let inv = '<div class="rg-nota">Sin datos de inventario.</div>';
+    if (I) {
+      const dd = I.anterior != null ? I.valor - I.anterior : null, ds = I.inicio_semana != null ? I.valor - I.inicio_semana : null;
+      inv = `<div class="rg-kpi"><div class="v">${mm(I.valor)}</div></div>
+        <div class="rg-mini"><span>Al ${dMes(I.fecha)}</span><b></b></div>
+        ${dd != null ? `<div class="rg-mini"><span>vs ${dMes(I.fecha_anterior)}</span><b>${dd >= 0 ? '+' : '−'}${mm(Math.abs(dd))}</b></div>` : ''}
+        ${ds != null ? `<div class="rg-mini"><span>vs inicio de semana (${dMes(I.fecha_inicio_semana)})</span><b>${ds >= 0 ? '+' : '−'}${mm(Math.abs(ds))}</b></div>` : ''}`;
+    }
+    let desp = '<div class="rg-nota">Sin despachos agendados.</div>';
+    if (D) {
+      desp = `<div class="rg-mini"><span>${dCorto(D.fecha)}: agendados</span><b>${D.total}</b></div>
+        <div class="rg-mini"><span>Realizados</span><b>${D.realizados}</b></div>
+        <div class="rg-mini"><span>No realizados</span><b>${D.no_realizados}</b></div>
+        <div class="rg-mini"><span>${dCorto(D.siguiente.fecha)}: agendados</span><b>${D.siguiente.total}${D.siguiente.urgentes ? ` · ${D.siguiente.urgentes} urgentes` : ''}</b></div>`;
+    }
+    h += `<div class="rg-3">
+      <div class="rg-card"><h3>Inventario</h3>${inv}</div>
+      <div class="rg-card"><h3>Despachos</h3>${desp}</div>
+      <div class="rg-card"><h3>Mayores ventas de ayer</h3><div class="rg-top">${a.top_docs.map(t => `<div><span title="${esc(t.cliente)}">${esc(titulo(t.cliente))} <small>· ${esc(t.sucursal)}</small></span><b>${mm(t.venta)} <small class="${mgCls(t.margen)}">· ${pct(t.margen)}</small></b></div>`).join('')}</div></div>
+    </div>`;
+
+    // Alertas: margen bajo + pedidos sin vender
+    const MB = x.margen_bajo || [], PS = x.pedidos_sin_vender || { top: [] };
+    h += `<div class="rg-2">
+      <div class="rg-card"><h3>Facturas grandes con margen bajo<small>semana · sobre $2 MM y bajo 20 %</small></h3>
+        ${MB.length ? `<div class="tabla-wrap"><table class="rg-t"><thead><tr><th>Cliente</th><th>Día</th><th>Venta</th><th>Margen</th><th>% imp.</th></tr></thead><tbody>
+        ${MB.map(b => `<tr><td class="txt">${esc(titulo(b.cliente))}<br><small class="mut">${esc(b.sucursal)} · ${esc(titulo((b.vendedor || '').split(' ').slice(0, 2).join(' ')))}</small></td><td>${dCorto(b.fecha)}</td><td>${mm(b.venta)}</td><td class="mg-bajo">${pct(b.margen)}</td><td>${nf0.format(b.importado_pct)} %</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="rg-nota">Ninguna esta semana.</div>'}
+      </div>
+      <div class="rg-card"><h3>Pedidos recibidos sin vender<small>${mm(PS.monto)} · ${PS.lineas || 0} líneas</small></h3>
+        ${PS.top && PS.top.length ? `<div class="tabla-wrap"><table class="rg-t"><thead><tr><th>Producto</th><th>Suc.</th><th>Vend./rec.</th><th>Días</th><th>Sin vender</th></tr></thead><tbody>
+        ${PS.top.map(t => `<tr><td class="txt">${esc(titulo(t.descripcion))}<br><small class="mut">${t.codigo} · OC ${t.oc}</small></td><td>${esc(t.sucursal)}</td><td>${nf0.format(t.vendido)}/${nf0.format(t.cantidad)}</td><td>${t.dias}</td><td><b>${mm(t.valor)}</b></td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="rg-nota" style="margin-top:8px">OC de pedido de los últimos 45 días, recibidas hace 7 días o más.</div>` : '<div class="rg-nota">Nada pendiente.</div>'}
+      </div></div>`;
+
+    $('rgCuerpo').innerHTML = h;
+  }
+
+  function barras(dias, hoy) {
+    if (!dias || !dias.length) return '<div class="rg-nota">Sin ventas.</div>';
+    const max = Math.max(...dias.map(d => d.venta), 1);
+    return `<div class="rg-barras">${dias.map(d => `<div class="b ${String(d.fecha).slice(0, 10) === String(hoy).slice(0, 10) ? 'hoy' : ''}">
+      <em>${nf1.format(d.venta / 1e6)}</em><i style="height:${Math.max(4, Math.round(60 * d.venta / max))}px"></i><small>${dCorto(d.fecha)}</small></div>`).join('')}</div>`;
+  }
+
+  function cargar(forzar) {
+    if (forzar) $('rgCuerpo').innerHTML = '<div class="rg-carga">Recalculando…</div>';
+    fetch('/api/gerencia/resumen' + (forzar ? '?forzar=1' : ''), { credentials: 'same-origin' })
+      .then(r => r.json().then(j => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!ok || j.error) throw new Error(j.error || 'Error al cargar');
+        render(j);
+      })
+      .catch(e => { $('rgCuerpo').innerHTML = `<div class="rg-error">${esc(e.message)}. Prueba con “Ir a las áreas” y vuelve en un rato.</div>`; $('rgMeta').textContent = ''; });
+  }
+  const rc = $('rgRecalc');
+  if (rc) rc.addEventListener('click', () => cargar(true));
+  cargar(false);
+})();
+</script>
+{% endblock %}

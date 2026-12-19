@@ -2,6 +2,7 @@ from flask import Flask, render_template, request, redirect, url_for, session, j
 from functools import wraps
 from datetime import date
 import io
+import json
 import os
 import shutil
 import sys
@@ -77,6 +78,7 @@ import data_loader_compra_prioritarios_pg
 # Logistica: lee en vivo la planilla de despachos de Google Sheets
 import data_loader_logistica
 import data_loader_despachos_pg
+import data_loader_resumen_gerencia
 # Solicitudes de Control de Inventario (migracion 017)
 import data_loader_solicitudes_pg
 # Cotizaciones del ERP: embudo, seguimiento, perdidas y no creados (migracion 018)
@@ -150,6 +152,9 @@ GERENTES = {
     # nombre tal cual viene en ventas.vendedor. Solo ven Vta del Mes
     # (con su acumulado), filtrada a su propia venta y sin margen -- ver
     # PREFIJOS_PERMITIDOS_VENDEDOR y _vendedor_forzado().
+    # Director (2026-12-19): Enrique Musa padre. Ve lo mismo que la gerencia
+    # (sin admin: no sube datos ni aprueba) y el resumen diario al entrar.
+    "director@casamusa.cl": {"password": "Musa2095f", "nombre": "Director"},
     # Asistente de venta San Isidro (2026-12-18): Comercial de San Isidro
     # (SE + CMD) + Logistica (agendar y ver los despachos de SI). Clave
     # definida 18-12-2026.
@@ -272,6 +277,7 @@ USUARIOS_ADQUISICIONES = {
     "dsepulveda@casamusa.cl", "adquisiciones@casamusa.cl",
     "emusa@casamusa.cl", "malvarado@casamusa.cl",
     "jsantana@casamusa.cl", "fmusa@casamusa.cl",
+    "director@casamusa.cl",
 }
 # Plan de Compra y Nivel de Servicio viven en Forecast y hasta el
 # 2026-09-11 eran solo para dsepulveda; ahora los ve toda la gerencia.
@@ -283,6 +289,7 @@ USUARIOS_FORECAST = {
     "dsepulveda@casamusa.cl",
     "emusa@casamusa.cl", "malvarado@casamusa.cl",
     "jsantana@casamusa.cl", "fmusa@casamusa.cl",
+    "director@casamusa.cl",
 }
 
 PREFIJOS_RESTRINGIDOS_INVENTARIO = (
@@ -310,6 +317,7 @@ USUARIOS_SOLICITUDES = {"dsepulveda@casamusa.cl", "caliaga@casamusa.cl", "emusa@
 USUARIOS_LOGISTICA = {
     "dsepulveda@casamusa.cl", "emusa@casamusa.cl", "fmusa@casamusa.cl",
     "malvarado@casamusa.cl", "jsantana@casamusa.cl", "caliaga@casamusa.cl",
+    "director@casamusa.cl",
 }
 PREFIJOS_RESTRINGIDOS_LOGISTICA = ("/logistica", "/api/logistica")
 PREFIJOS_RESTRINGIDOS_SOLICITUDES = ("/solicitudes", "/api/solicitudes")
@@ -319,6 +327,7 @@ PREFIJOS_RESTRINGIDOS_SOLICITUDES = ("/solicitudes", "/api/solicitudes")
 USUARIOS_COTIZACIONES = {
     "dsepulveda@casamusa.cl", "emusa@casamusa.cl", "fmusa@casamusa.cl",
     "malvarado@casamusa.cl", "jsantana@casamusa.cl",
+    "director@casamusa.cl",
 }
 PREFIJOS_RESTRINGIDOS_COTIZACIONES = (
     "/cotizaciones", "/api/cotizaciones", "/subir_cotizaciones", "/api/subir_cotizaciones",
@@ -329,6 +338,7 @@ PREFIJOS_RESTRINGIDOS_COTIZACIONES = (
 USUARIOS_AGENTE = {
     "dsepulveda@casamusa.cl", "emusa@casamusa.cl", "fmusa@casamusa.cl",
     "malvarado@casamusa.cl", "jsantana@casamusa.cl",
+    "director@casamusa.cl",
 }
 PREFIJOS_RESTRINGIDOS_AGENTE = ("/agente", "/api/agente")
 
@@ -345,6 +355,7 @@ PREFIJOS_RESTRINGIDOS_FINANZAS = ("/finanzas/", "/api/finanzas/")
 USUARIOS_ULTIMA_LINEA = {
     "dsepulveda@casamusa.cl", "emusa@casamusa.cl", "fmusa@casamusa.cl",
     "malvarado@casamusa.cl", "jsantana@casamusa.cl",
+    "director@casamusa.cl",
 }
 PREFIJOS_RESTRINGIDOS_ULTIMA_LINEA = ("/ultima_linea", "/api/ultima_linea")
 
@@ -469,9 +480,15 @@ def _restringir_metas_ppto_canal():
 USUARIOS_GERENCIA = {
     "dsepulveda@casamusa.cl", "emusa@casamusa.cl", "fmusa@casamusa.cl",
     "malvarado@casamusa.cl", "jsantana@casamusa.cl",
+    "director@casamusa.cl",
 }
 
 PREFIJOS_SOLO_GERENCIA = ("/finanzas", "/bodega", "/forecast", "/api/forecast")
+
+# Resumen diario (2026-12-19): lo ve toda la gerencia (y el Director) al
+# entrar, el mismo para todos y con montos de compras (pedido del usuario).
+USUARIOS_RESUMEN_DIARIO = set(USUARIOS_GERENCIA)
+PREFIJOS_RESUMEN_DIARIO = ("/gerencia/resumen", "/api/gerencia/resumen")
 
 
 # Cuenta de vendedor: solo estas rutas, todo lo demas redirige a su Vta
@@ -543,7 +560,7 @@ def inject_es_admin():
             + PREFIJOS_RESTRINGIDOS_SOLICITUDES + PREFIJOS_RESTRINGIDOS_LOGISTICA
             + PREFIJOS_RESTRINGIDOS_COTIZACIONES + PREFIJOS_RESTRINGIDOS_AGENTE
             + PREFIJOS_RESTRINGIDOS_FINANZAS + PREFIJOS_RESTRINGIDOS_ULTIMA_LINEA + PREFIJOS_CRM
-            + PREFIJOS_RESTRINGIDOS_COTIZADOR + ("/despachos",)
+            + PREFIJOS_RESTRINGIDOS_COTIZADOR + ("/despachos",) + PREFIJOS_RESUMEN_DIARIO
         ),
         # Resumen de Adquisiciones tiene su propio "Datos al", separado
         # del de Ventas (ver _fecha_corte_adq_sesion()).
@@ -676,6 +693,8 @@ def login():
             session["vendedor"] = gerente.get("vendedor")
             if session["vendedor"]:
                 return redirect(url_for("vta_mes_mg"))
+            if email in USUARIOS_RESUMEN_DIARIO:
+                return redirect(url_for("gerencia_resumen"))
             return redirect(url_for("inicio"))
         error = "Correo o contraseña incorrectos."
     return render_template("login.html", error=error)
@@ -744,7 +763,37 @@ def inicio():
     # USUARIOS_LOGISTICA ve ademas Gestion e Indicadores.
     if usuario not in USUARIOS_LOGISTICA:
         areas_visibles = [dict(a, url="/despachos/agendar") if a["slug"] == "logistica" else a for a in areas_visibles]
-    return render_template("inicio.html", areas=areas_visibles, session_nombre=session.get("nombre"))
+    return render_template("inicio.html", areas=areas_visibles, session_nombre=session.get("nombre"),
+                           ver_resumen_diario=usuario in USUARIOS_RESUMEN_DIARIO)
+
+
+# ══════════════════════════════════════════════════════
+#  RESUMEN DIARIO DE LA GERENCIA (2026-12-19)
+#  Lo primero que ve la gerencia al entrar. Ver data_loader_resumen_gerencia.
+# ══════════════════════════════════════════════════════
+@app.route("/gerencia/resumen")
+@login_requerido
+def gerencia_resumen():
+    if session.get("usuario") not in USUARIOS_RESUMEN_DIARIO:
+        return redirect(url_for("inicio"))
+    return render_template("gerencia_resumen.html", active="gerencia_resumen",
+                           session_nombre=session.get("nombre"),
+                           puede_recalcular=session.get("usuario") == "dsepulveda@casamusa.cl")
+
+
+@app.route("/api/gerencia/resumen")
+@login_requerido
+def api_gerencia_resumen():
+    if session.get("usuario") not in USUARIOS_RESUMEN_DIARIO:
+        return jsonify({"error": "Sin acceso"}), 403
+    forzar = request.args.get("forzar") == "1" and session.get("usuario") == "dsepulveda@casamusa.cl"
+    try:
+        return app.response_class(
+            json.dumps(data_loader_resumen_gerencia.obtener(forzar=forzar), default=str, ensure_ascii=False),
+            mimetype="application/json")
+    except Exception as e:
+        app.logger.exception("resumen gerencia")
+        return jsonify({"error": f"No se pudo armar el resumen: {e}"}), 500
 
 
 def _area_en_construccion(slug):
