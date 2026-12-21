@@ -76,6 +76,18 @@
   .lg-tag.urg { background: var(--red); border-color: var(--red); color: #fff; }
   .lg-card.urgente { border-color: var(--red); border-left-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
 
+  /* Distintivo por sucursal (2026-12-21) */
+  .lg-suc { display: inline-block; min-width: 26px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .4px; border-radius: 5px; padding: 2px 6px; margin-right: 6px; color: #fff; background: #64748b; vertical-align: 1px; }
+  .lg-suc.s-SI { background: #1d4ed8; } .lg-suc.s-LC { background: #7c3aed; } .lg-suc.s-MT { background: #c2410c; }
+  .lg-suc.s-MR { background: #0f766e; } .lg-suc.s-CH { background: #be185d; } .lg-suc.s-MP { background: #4d7c0f; }
+  .lg-filtro { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted2); }
+  .lg-filtro .lg-chip { display: inline-flex; align-items: center; gap: 4px; }
+  .lg-filtro .lg-chip .lg-suc { margin-right: 0; }
+  .lg-filtro .lg-chip b { font-variant-numeric: tabular-nums; }
+  .lg-form label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted2); }
+  .lg-form[hidden] { display: none; }
+  .lg-form .fila2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
   /* Panel lateral de detalle */
   .lg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 900; display: none; }
   .lg-fondo.ver { display: block; }
@@ -120,6 +132,7 @@
   </div>
 
   <div class="lg-kpis" id="kpis"></div>
+  <div class="lg-filtro" id="filtro-suc" role="group" aria-label="Filtrar por sucursal"></div>
   <div class="lg-carga" id="carga"></div>
   <div id="atrasados"></div>
 
@@ -145,7 +158,8 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const ICONO = { despacho_cliente: '🚚', retiro_proveedor: '📦', devolucion_proveedor: '↩️' };
-  let fecha = null, P = null, abierto = null;
+  let fecha = null, P = null, abierto = null, filtroSuc = '';
+  const sucBadge = (s) => `<span class="lg-suc s-${esc(s)}" title="Sucursal ${esc(s)}">${esc(s)}</span>`;
 
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmtDia = (iso, op) => new Date(iso + 'T12:00:00').toLocaleDateString('es-CL', op || { weekday: 'long', day: 'numeric', month: 'long' });
@@ -185,11 +199,22 @@
       ? 'Carga por chofer: ' + P.carga_chofer.map(c => `<span class="c${c.alta ? ' alta' : ''}" title="${c.alta ? 'Más de ' + P.carga_alta + ' en el día: el cumplimiento suele caer' : ''}">${esc(c.chofer)}<b>${c.n}</b></span>`).join('')
       : (R.total ? 'Ningún despacho del día tiene chofer todavía.' : '');
 
-    $('atrasados').innerHTML = P.atrasados.length
-      ? `<div class="lg-atrasados"><h3>⚠ Atrasados de días anteriores (${P.atrasados.length})</h3><div class="lg-lista">${P.atrasados.map(d => card(d, true)).join('')}</div></div>` : '';
+    // Filtro por sucursal: cuenta lo del dia + atrasados.
+    const cuenta = {};
+    for (const d of [...P.despachos, ...P.atrasados]) cuenta[d.sucursal] = (cuenta[d.sucursal] || 0) + 1;
+    if (filtroSuc && !cuenta[filtroSuc]) filtroSuc = '';
+    const tot = P.despachos.length + P.atrasados.length;
+    $('filtro-suc').innerHTML = tot ? 'Sucursal:' +
+      `<button class="lg-chip${filtroSuc ? '' : ' sel'}" data-suc="">Todas <b>${tot}</b></button>` +
+      P.sucursales.filter(s => cuenta[s]).map(s => `<button class="lg-chip${filtroSuc === s ? ' sel' : ''}" data-suc="${esc(s)}" aria-pressed="${filtroSuc === s}" aria-label="${esc(s)}: ${cuenta[s]}">${sucBadge(s)} <b>${cuenta[s]}</b></button>`).join('') : '';
+    const pasa = (d) => !filtroSuc || d.sucursal === filtroSuc;
+    const atr = P.atrasados.filter(pasa), delDia = P.despachos.filter(pasa);
+
+    $('atrasados').innerHTML = atr.length
+      ? `<div class="lg-atrasados"><h3>⚠ Atrasados de días anteriores (${atr.length})</h3><div class="lg-lista">${atr.map(d => card(d, true)).join('')}</div></div>` : '';
 
     const col = { asignar: [], asignado: [], ruta: [], cerrado: [] };
-    for (const d of P.despachos) {
+    for (const d of delDia) {
       if (['realizado', 'no_realizado', 'cancelado'].includes(d.estado)) col.cerrado.push(d);
       else if (d.estado === 'en_ruta') col.ruta.push(d);
       else if (d.chofer) col.asignado.push(d);
@@ -198,7 +223,7 @@
     const vacio = { asignar: 'Nada por asignar 👌', asignado: 'Sin despachos con chofer', ruta: 'Nadie en ruta', cerrado: 'Aún no se cierra ninguno' };
     for (const k in col) {
       $('n-' + k).textContent = col[k].length;
-      $('col-' + k).innerHTML = col[k].length ? col[k].map(d => card(d)).join('') : `<div class="lg-vacio">${P.despachos.length ? vacio[k] : (k === 'asignar' ? 'No hay despachos agendados para este día.' : '')}</div>`;
+      $('col-' + k).innerHTML = col[k].length ? col[k].map(d => card(d)).join('') : `<div class="lg-vacio">${delDia.length ? vacio[k] : (k === 'asignar' ? (filtroSuc ? 'Sin despachos de ' + esc(filtroSuc) + ' este día.' : 'No hay despachos agendados para este día.') : '')}</div>`;
       $('col-' + k).style.cssText = 'display:flex;flex-direction:column;gap:9px';
     }
   }
@@ -228,9 +253,9 @@
     else if (d.estado === 'cancelado') tag = '<span class="lg-tag">Cancelado</span>';
     else if (d.chofer && d.estado !== 'en_ruta') tag = '';
     return `<div class="lg-card e-${esc(d.estado)}${d.urgente && abiertoEst ? ' urgente' : ''}">
-      <div class="l1"><span><b>${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</b> · ${esc(d.numero)}</span>${tag}</div>
+      <div class="l1"><span>${sucBadge(d.sucursal)}<b>${esc(d.hora_inicio)}–${esc(d.hora_cierre)}</b> · ${esc(d.numero)}</span>${tag}</div>
       <div class="nom" data-abrir="${d.id}" role="button" tabindex="0">${ICONO[d.tipo] || ''} ${esc(d.nombre)}</div>
-      <div class="l3">${esc(d.comuna)} · desde ${esc(d.sucursal)}${d.chofer && d.estado === 'en_ruta' ? ' · 🚚 ' + esc(d.chofer) : ''}${d.urgente && abiertoEst ? ` · agendado para el ${esc(fmtDia(d.fecha_original, { day: 'numeric', month: 'short' }))}` : ''}</div>
+      <div class="l3">${esc(d.comuna)}${d.chofer && d.estado === 'en_ruta' ? ' · 🚚 ' + esc(d.chofer) : ''}${d.urgente && abiertoEst ? ` · agendado para el ${esc(fmtDia(d.fecha_original, { day: 'numeric', month: 'short' }))}` : ''}</div>
       ${acc ? `<div class="acc">${acc}</div>` : ''}
     </div>`;
   }
@@ -240,7 +265,7 @@
       const r = await fetch(`/api/logistica/gestion/${id}/${acc}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos || {}) });
       const d = await r.json().catch(() => ({ ok: false, msg: 'Sin respuesta del servidor.' }));
       if (!d.ok) { toast(d.msg || 'No se pudo guardar.', true); return false; }
-      toast(`${d.despacho.numero}: ${d.despacho.estado_nombre}${d.despacho.chofer ? ' · ' + d.despacho.chofer : ''}`);
+      toast(acc === 'editar' ? `${d.despacho.numero}: datos actualizados` : `${d.despacho.numero}: ${d.despacho.estado_nombre}${d.despacho.chofer ? ' · ' + d.despacho.chofer : ''}`);
       await cargar(); return true;
     } catch (e) { toast('Sin conexión; no se guardó.', true); return false; }
   }
@@ -252,6 +277,8 @@
     accion(s.dataset.chofer, 'chofer', { chofer: v });
   });
   document.addEventListener('click', e => {
+    const f = e.target.closest('#filtro-suc [data-suc]');
+    if (f) { filtroSuc = f.dataset.suc; pintar(); return; }
     const b = e.target.closest('[data-estado]');
     if (b && b.dataset.id) { b.disabled = true; accion(b.dataset.id, 'estado', { estado: b.dataset.estado }); return; }
     const a = e.target.closest('[data-abrir]');
@@ -277,13 +304,14 @@
         ${d.intento > 1 ? `<dt>Intento</dt><dd><b style="color:var(--red)">URGENTE · ${d.intento}º intento</b> · agendado originalmente el ${esc(fmtDia(d.fecha_original, { day: 'numeric', month: 'long' }))}${d.origen_numero ? ' (viene de ' + esc(d.origen_numero) + ')' : ''}</dd>` : ''}
         ${d.reintento_numero ? `<dt>Siguiente</dt><dd>Pasó automáticamente al ${esc(fmtDia(d.reintento_fecha, { day: 'numeric', month: 'long' }))} como ${esc(d.reintento_numero)}</dd>` : ''}
         <dt>${d.tipo === 'despacho_cliente' ? 'OV' : 'OC'}</dt><dd>${esc(d.documento)}</dd>
-        <dt>Sucursal</dt><dd>${esc(d.sucursal)}</dd>
+        <dt>Sucursal</dt><dd>${sucBadge(d.sucursal)}</dd>
         <dt>Dirección</dt><dd>${esc(d.direccion)}, ${esc(d.comuna)}</dd>
         <dt>Contacto</dt><dd>${esc(d.contacto)} · <a href="tel:${esc(d.telefono.replace(/[^\d+]/g, ''))}" style="color:inherit">${esc(d.telefono)}</a></dd>
         <dt>Chofer</dt><dd>${esc(d.chofer || '—')}</dd>
         <dt>Agendó</dt><dd>${esc(d.solicitante_nombre || d.solicitante)} · ${esc(d.creado_en)}</dd>
         ${d.observaciones ? `<dt>Observaciones</dt><dd style="white-space:pre-wrap">${esc(d.observaciones)}</dd>` : ''}
       </dl>
+      ${P.puede_editar && d.estado !== 'cancelado' && !d.reintento_numero ? formEditar(d) : ''}
       ${abiertoEst ? `<div class="lg-sec"><h4>Cambiar estado</h4><div class="acc" style="display:flex;gap:6px;flex-wrap:wrap">
         ${d.estado !== 'solicitado' ? estBtn('solicitado', 'Volver a solicitado') : ''}
         ${d.estado !== 'en_preparacion' ? estBtn('en_preparacion', 'En preparación') : ''}
@@ -309,6 +337,14 @@
     $('det-cuerpo').querySelectorAll('[data-det-estado]').forEach(b => b.onclick = () => accion(id, 'estado', { estado: b.dataset.detEstado }));
     if ($('btn-no')) $('btn-no').onclick = () => accion(id, 'no_realizado', { motivo, comentario: $('no-txt').value });
     if ($('btn-rep')) $('btn-rep').onclick = async () => { if (await accion(id, 'reprogramar', { fecha: $('rep-fecha').value, hora_inicio: $('rep-ini').value, hora_cierre: $('rep-fin').value, comentario: $('rep-txt').value })) cerrar(); };
+    if ($('btn-edit-abrir')) $('btn-edit-abrir').onclick = () => { $('form-edit').hidden = false; $('btn-edit-abrir').hidden = true; $('ed-nombre').focus(); };
+    if ($('btn-edit-cerrar')) $('btn-edit-cerrar').onclick = () => { $('form-edit').hidden = true; $('btn-edit-abrir').hidden = false; };
+    if ($('btn-edit')) $('btn-edit').onclick = () => {
+      const v = (k) => $('ed-' + k).value;
+      accion(id, 'editar', { tipo: v('tipo'), nombre: v('nombre'), documento: v('documento'), sucursal: v('sucursal'),
+        direccion: v('direccion'), comuna: v('comuna'), contacto: v('contacto'), telefono: v('telefono'),
+        hora_inicio: v('hora_inicio'), hora_cierre: v('hora_cierre'), observaciones: v('observaciones') });
+    };
     if ($('btn-can')) $('btn-can').onclick = async () => { if (confirm('¿Cancelar este despacho?') && await accion(id, 'cancelar', { comentario: $('can-txt').value })) cerrar(); };
     if (!refresco) {
       $('det').classList.add('ver'); $('det').setAttribute('aria-hidden', 'false'); $('fondo').classList.add('ver');
@@ -316,6 +352,37 @@
       if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
       $('det-cerrar').focus();
     }
+  }
+  function formEditar(d) {
+    const opt = (lista, sel) => lista.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const com = (lista) => lista.map(c => [c, c]);
+    const enLista = [...P.comunas_rm, ...P.regiones, P.transporte].includes(d.comuna);
+    return `<div class="lg-sec"><h4>Datos del despacho</h4>
+      <button class="btn chico" id="btn-edit-abrir">✎ Editar datos</button>
+      <div class="lg-form" id="form-edit" hidden>
+        <div class="fila2">
+          <label>Tipo<select id="ed-tipo">${opt(Object.entries(P.tipos), d.tipo)}</select></label>
+          <label>Sucursal<select id="ed-sucursal">${opt(P.sucursales.map(s => [s, s]), d.sucursal)}</select></label>
+        </div>
+        <label>Cliente / proveedor<input id="ed-nombre" value="${esc(d.nombre)}" maxlength="150"></label>
+        <label>${d.tipo === 'despacho_cliente' ? 'OV' : 'OV / OC'}<input id="ed-documento" value="${esc(d.documento)}" maxlength="60"></label>
+        <label>Dirección<input id="ed-direccion" value="${esc(d.direccion)}" maxlength="250"></label>
+        <label>Comuna<select id="ed-comuna">${enLista ? '' : `<option value="" selected>Elige la comuna…</option>`}
+          <optgroup label="Región Metropolitana">${opt(com(P.comunas_rm), d.comuna)}</optgroup>
+          <optgroup label="Regiones">${opt(com(P.regiones), d.comuna)}</optgroup>
+          ${opt([[P.transporte, P.transporte]], d.comuna)}</select></label>
+        <div class="fila2">
+          <label>Contacto<input id="ed-contacto" value="${esc(d.contacto)}" maxlength="120"></label>
+          <label>Teléfono<input id="ed-telefono" value="${esc(d.telefono)}" maxlength="40" inputmode="tel"></label>
+        </div>
+        <div class="fila2">
+          <label>Desde<input type="time" id="ed-hora_inicio" value="${esc(d.hora_inicio)}"></label>
+          <label>Hasta<input type="time" id="ed-hora_cierre" value="${esc(d.hora_cierre)}"></label>
+        </div>
+        <label>Observaciones<textarea id="ed-observaciones" maxlength="1000">${esc(d.observaciones || '')}</textarea></label>
+        <div style="display:flex;gap:6px"><button class="btn primario" id="btn-edit">Guardar cambios</button><button class="btn" id="btn-edit-cerrar">Cerrar sin guardar</button></div>
+        <div class="lg-act">La fecha se cambia en Reprogramar. Cada cambio queda en el historial.</div>
+      </div></div>`;
   }
   function cerrar() { abierto = null; $('det').classList.remove('ver'); $('det').setAttribute('aria-hidden', 'true'); $('fondo').classList.remove('ver'); }
   $('det-cerrar').onclick = cerrar; $('fondo').onclick = cerrar;

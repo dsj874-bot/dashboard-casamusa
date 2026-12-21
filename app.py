@@ -320,6 +320,8 @@ USUARIOS_LOGISTICA = {
     "director@casamusa.cl",
 }
 PREFIJOS_RESTRINGIDOS_LOGISTICA = ("/logistica", "/api/logistica")
+# Editar los datos de una tarjeta de despacho (2026-12-21): Catalina Aliaga y David.
+USUARIOS_DESPACHO_EDITAR = {"dsepulveda@casamusa.cl", "caliaga@casamusa.cl"}
 PREFIJOS_RESTRINGIDOS_SOLICITUDES = ("/solicitudes", "/api/solicitudes")
 
 # Cotizaciones (2026-10-13): por ahora solo la gerencia. Despues se abre a
@@ -2242,7 +2244,8 @@ def api_logistica_gestion():
     try:
         f = request.args.get("fecha")
         fecha = _d.date.fromisoformat(f) if f else data_loader_despachos_pg.hoy()
-        return jsonify(data_loader_despachos_pg.panel(fecha))
+        return jsonify({**data_loader_despachos_pg.panel(fecha),
+                        "puede_editar": session.get("usuario") in USUARIOS_DESPACHO_EDITAR})
     except ValueError:
         return jsonify({"error": "Fecha no válida."}), 400
     except Exception as e:
@@ -2261,6 +2264,8 @@ def api_logistica_gestion_detalle(did):
 @app.route("/api/logistica/gestion/<int:did>/<accion>", methods=["POST"])
 @login_requerido
 def api_logistica_gestion_accion(did, accion):
+    if accion == "editar" and session.get("usuario") not in USUARIOS_DESPACHO_EDITAR:
+        return jsonify({"ok": False, "msg": "No tienes permiso para editar los datos del despacho."}), 403
     try:
         fila = data_loader_despachos_pg.gestionar(did, accion, session.get("usuario"), request.get_json(silent=True) or {})
         return jsonify({"ok": True, "despacho": fila})

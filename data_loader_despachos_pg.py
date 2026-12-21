@@ -384,6 +384,11 @@ def panel(fecha):
         "motivos_todos": {**MOTIVOS, **MOTIVO_AUTO},
         "estados": ESTADOS,
         "carga_alta": CARGA_ALTA_CHOFER,
+        "sucursales": SUCURSALES,
+        "tipos": TIPOS,
+        "comunas_rm": COMUNAS_RM,
+        "regiones": REGIONES,
+        "transporte": TRANSPORTE,
     }
 
 
@@ -483,6 +488,32 @@ def gestionar(did, accion, usuario, datos):
                 nuevo = "asignado" if d["chofer"] else "solicitado"
                 comentario = (f"Reprogramado del {d['fecha_entrega'].strftime('%d-%m')} al {fecha.strftime('%d-%m')}"
                               f" ({ini.strftime('%H:%M')}–{fin.strftime('%H:%M')}): {motivo_txt}")
+
+            elif accion == "editar":
+                # Corregir los datos de la tarjeta (2026-12-21, para C. Aliaga).
+                # El permiso se revisa en app.py. La fecha se cambia con
+                # "reprogramar"; aqui solo datos y horario, cada cambio al historial.
+                if antes == "cancelado":
+                    raise ValueError("El despacho está cancelado; no se puede editar.")
+                base = {k: d[k] for k in ("tipo", "nombre", "documento", "sucursal", "direccion", "comuna",
+                                          "contacto", "telefono", "observaciones")}
+                base["hora_inicio"] = d["hora_inicio"].strftime("%H:%M")
+                base["hora_cierre"] = d["hora_cierre"].strftime("%H:%M")
+                base["fecha_entrega"] = max(d["fecha_entrega"], hoy()).isoformat()
+                nuevos = validar({**base, **{k: v for k, v in datos.items() if k in base and k != "fecha_entrega"}})
+                nuevos.pop("fecha_entrega")
+                etiquetas = {"tipo": "tipo", "nombre": "cliente/proveedor", "documento": "OV/OC", "sucursal": "sucursal",
+                             "direccion": "dirección", "comuna": "comuna", "contacto": "contacto", "telefono": "teléfono",
+                             "observaciones": "observaciones", "hora_inicio": "desde", "hora_cierre": "hasta"}
+                cambios = []
+                for k, v in nuevos.items():
+                    if v != d[k]:
+                        sets[k] = v
+                        ver = lambda x: x.strftime("%H:%M") if isinstance(x, dt.time) else (TIPOS.get(x, x) if k == "tipo" else (x or "—"))
+                        cambios.append(f"{etiquetas[k]}: {ver(d[k])} → {ver(v)}")
+                if not cambios:
+                    raise ValueError("No cambiaste ningún dato.")
+                comentario = ("Datos editados · " + "; ".join(cambios))[:1000]
 
             elif accion == "cancelar":
                 if antes in ("realizado", "cancelado"):
