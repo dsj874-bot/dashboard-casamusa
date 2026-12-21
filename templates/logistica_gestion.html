@@ -133,6 +133,7 @@
 
   <div class="lg-kpis" id="kpis"></div>
   <div class="lg-filtro" id="filtro-suc" role="group" aria-label="Filtrar por sucursal"></div>
+  <div class="lg-filtro" id="filtro-chofer" role="group" aria-label="Filtrar por chofer"></div>
   <div class="lg-carga" id="carga"></div>
   <div id="atrasados"></div>
 
@@ -158,7 +159,8 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const ICONO = { despacho_cliente: '🚚', retiro_proveedor: '📦', devolucion_proveedor: '↩️' };
-  let fecha = null, P = null, abierto = null, filtroSuc = '';
+  let fecha = null, P = null, abierto = null, filtroSuc = '', filtroChofer = '';
+  const SIN = '__sin';
   const sucBadge = (s) => `<span class="lg-suc s-${esc(s)}" title="Sucursal ${esc(s)}">${esc(s)}</span>`;
 
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -207,7 +209,18 @@
     $('filtro-suc').innerHTML = tot ? 'Sucursal:' +
       `<button class="lg-chip${filtroSuc ? '' : ' sel'}" data-suc="">Todas <b>${tot}</b></button>` +
       P.sucursales.filter(s => cuenta[s]).map(s => `<button class="lg-chip${filtroSuc === s ? ' sel' : ''}" data-suc="${esc(s)}" aria-pressed="${filtroSuc === s}" aria-label="${esc(s)}: ${cuenta[s]}">${sucBadge(s)} <b>${cuenta[s]}</b></button>`).join('') : '';
-    const pasa = (d) => !filtroSuc || d.sucursal === filtroSuc;
+    // Filtro por chofer (se combina con el de sucursal).
+    const enSuc = [...P.despachos, ...P.atrasados].filter(d => !filtroSuc || d.sucursal === filtroSuc);
+    const porCh = {};
+    for (const d of enSuc) { const k = d.chofer || SIN; porCh[k] = (porCh[k] || 0) + 1; }
+    if (filtroChofer && !porCh[filtroChofer]) filtroChofer = '';
+    const chs = Object.keys(porCh).filter(k => k !== SIN).sort((a, b) => porCh[b] - porCh[a] || a.localeCompare(b));
+    $('filtro-chofer').innerHTML = enSuc.length ? 'Chofer:' +
+      `<button class="lg-chip${filtroChofer ? '' : ' sel'}" data-ch="">Todos <b>${enSuc.length}</b></button>` +
+      chs.map(c => `<button class="lg-chip${filtroChofer === c ? ' sel' : ''}" data-ch="${esc(c)}" aria-pressed="${filtroChofer === c}">🚚 ${esc(c)} <b>${porCh[c]}</b></button>`).join('') +
+      (porCh[SIN] ? `<button class="lg-chip${filtroChofer === SIN ? ' sel' : ''}" data-ch="${SIN}" aria-pressed="${filtroChofer === SIN}">Sin chofer <b>${porCh[SIN]}</b></button>` : '') : '';
+    const pasa = (d) => (!filtroSuc || d.sucursal === filtroSuc) &&
+      (!filtroChofer || (filtroChofer === SIN ? !d.chofer : d.chofer === filtroChofer));
     const atr = P.atrasados.filter(pasa), delDia = P.despachos.filter(pasa);
 
     $('atrasados').innerHTML = atr.length
@@ -223,7 +236,7 @@
     const vacio = { asignar: 'Nada por asignar 👌', asignado: 'Sin despachos con chofer', ruta: 'Nadie en ruta', cerrado: 'Aún no se cierra ninguno' };
     for (const k in col) {
       $('n-' + k).textContent = col[k].length;
-      $('col-' + k).innerHTML = col[k].length ? col[k].map(d => card(d)).join('') : `<div class="lg-vacio">${delDia.length ? vacio[k] : (k === 'asignar' ? (filtroSuc ? 'Sin despachos de ' + esc(filtroSuc) + ' este día.' : 'No hay despachos agendados para este día.') : '')}</div>`;
+      $('col-' + k).innerHTML = col[k].length ? col[k].map(d => card(d)).join('') : `<div class="lg-vacio">${delDia.length ? vacio[k] : (k === 'asignar' ? (filtroSuc || filtroChofer ? 'Sin despachos con ese filtro este día.' : 'No hay despachos agendados para este día.') : '')}</div>`;
       $('col-' + k).style.cssText = 'display:flex;flex-direction:column;gap:9px';
     }
   }
@@ -279,6 +292,8 @@
   document.addEventListener('click', e => {
     const f = e.target.closest('#filtro-suc [data-suc]');
     if (f) { filtroSuc = f.dataset.suc; pintar(); return; }
+    const fc = e.target.closest('#filtro-chofer [data-ch]');
+    if (fc) { filtroChofer = fc.dataset.ch; pintar(); return; }
     const b = e.target.closest('[data-estado]');
     if (b && b.dataset.id) { b.disabled = true; accion(b.dataset.id, 'estado', { estado: b.dataset.estado }); return; }
     const a = e.target.closest('[data-abrir]');
