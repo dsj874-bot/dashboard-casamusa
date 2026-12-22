@@ -15,7 +15,8 @@ Reglas tomadas del resumen que se arma a mano:
   - San Isidro = SE + CMD + CANAL DIGITAL + OF.
   - Importado = procedencia 3 y 7 (columna procedencia de v_ventas).
   - Cotizaciones sin la 627636. Recepcion 75056 / 111767 fuera.
-  - Inventario: nivel_servicio_historico, fila TOTAL.
+  - Inventario: inventario_valor_diario (migr. 035): TODAS las bodegas con
+    transito (incluye ST-Transito), solo Merma afuera (22-12-2026).
 """
 import json
 import re
@@ -70,7 +71,8 @@ def _huella():
                (select max(fecha_recepcion)::text || ':' || count(*) filter (where fecha_recepcion >= current_date - 60)
                   from recepciones) r,
                (select max(fecha) from cotizacion_linea) q,
-               (select max(fecha) from nivel_servicio_historico) i""")
+               (select max(fecha)::text || ':' || coalesce(max(capturado_en)::text, '')
+                  from inventario_valor_diario) i""")
     return "|".join(str(r[k]) for k in ("v", "vn", "c", "r", "q", "i")), r["v"]
 
 
@@ -209,11 +211,18 @@ def _recepciones(a, b):
 
 
 def _inventario(d, lunes):
-    filas = db.query_all("""select fecha, valor_inventario::float v from nivel_servicio_historico
-                            where sucursal = 'TOTAL' and fecha <= %s and fecha >= %s order by fecha""",
+    filas = db.query_all("""select fecha, valor::float v from inventario_valor_diario
+                            where fecha <= %s and fecha >= %s order by fecha""",
                          (d + timedelta(days=1), lunes - timedelta(days=10)))
     if not filas:
         return None
+    if not any(r["fecha"] <= lunes for r in filas):
+        # Medida nueva (22-12-2026): sin dato del lunes no hay "inicio de semana" comparable.
+        ult = filas[-1]
+        ant = filas[-2] if len(filas) > 1 else None
+        return {"fecha": ult["fecha"], "valor": ult["v"],
+                "anterior": ant["v"] if ant else None, "fecha_anterior": ant["fecha"] if ant else None,
+                "inicio_semana": None, "fecha_inicio_semana": None}
     ult = filas[-1]
     ant = next((r for r in reversed(filas) if r["fecha"] < ult["fecha"]), None)
     ini = next((r for r in reversed(filas) if r["fecha"] <= lunes), filas[0])

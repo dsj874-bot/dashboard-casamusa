@@ -156,4 +156,32 @@ def guardar_snapshot_diario_pg():
             )
         conn.commit()
 
-    return {"filas_guardadas": len(filas)}
+    return {"filas_guardadas": len(filas), "inventario_total": guardar_valor_inventario_pg()}
+
+
+def valor_inventario_total_pg():
+    """Valor del inventario de TODAS las bodegas (stock + transito, a CUP),
+    solo Merma afuera -- regla del resumen de la gerencia (2026-12-22)."""
+    r = db.query_one(
+        """SELECT coalesce(sum(s.stock * p.cup) FILTER (WHERE s.bodega <> 'Merma'), 0)::float AS stock,
+                  coalesce(sum(coalesce(s.transito, 0) * p.cup) FILTER (WHERE s.bodega <> 'Merma'), 0)::float AS transito,
+                  coalesce(sum((s.stock + coalesce(s.transito, 0)) * p.cup) FILTER (WHERE s.bodega = 'Merma'), 0)::float AS merma
+             FROM inventario_stock s JOIN productos p ON p.codigo = s.codigo
+            WHERE s.bodega <> 'Todas'""")
+    return {"valor": round(r["stock"] + r["transito"]), "valor_stock": round(r["stock"]),
+            "valor_transito": round(r["transito"]), "valor_merma": round(r["merma"])}
+
+
+def guardar_valor_inventario_pg():
+    """UPSERT del valor total de hoy en inventario_valor_diario (migracion 035)."""
+    v = valor_inventario_total_pg()
+    with db.get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO inventario_valor_diario (fecha, valor, valor_stock, valor_transito, valor_merma)
+                   VALUES (CURRENT_DATE, %(valor)s, %(valor_stock)s, %(valor_transito)s, %(valor_merma)s)
+                   ON CONFLICT (fecha) DO UPDATE SET valor = excluded.valor, valor_stock = excluded.valor_stock,
+                       valor_transito = excluded.valor_transito, valor_merma = excluded.valor_merma,
+                       capturado_en = now()""", v)
+        conn.commit()
+    return v

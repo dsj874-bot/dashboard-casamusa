@@ -209,9 +209,10 @@
     if (I) {
       const dd = I.anterior != null ? I.valor - I.anterior : null, ds = I.inicio_semana != null ? I.valor - I.inicio_semana : null;
       inv = `<div class="rg-kpi"><div class="v">${mm(I.valor)}</div></div>
-        <div class="rg-mini"><span>Al ${dMes(I.fecha)}</span><b></b></div>
+        <div class="rg-mini"><span>Al ${dMes(I.fecha)} · todas las bodegas y tránsitos, sin Merma</span><b></b></div>
         ${dd != null ? `<div class="rg-mini"><span>vs ${dMes(I.fecha_anterior)}</span><b>${dd >= 0 ? '+' : '−'}${mm(Math.abs(dd))}</b></div>` : ''}
-        ${ds != null ? `<div class="rg-mini"><span>vs inicio de semana (${dMes(I.fecha_inicio_semana)})</span><b>${ds >= 0 ? '+' : '−'}${mm(Math.abs(ds))}</b></div>` : ''}`;
+        ${ds != null ? `<div class="rg-mini"><span>vs inicio de semana (${dMes(I.fecha_inicio_semana)})</span><b>${ds >= 0 ? '+' : '−'}${mm(Math.abs(ds))}</b></div>` : ''}
+        ${dd == null && ds == null ? '<div class="rg-nota">La comparación parte en los próximos días (medida nueva desde el 22-12).</div>' : ''}`;
     }
     let desp = '<div class="rg-nota">Sin despachos agendados.</div>';
     if (D) {
