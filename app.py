@@ -2252,6 +2252,40 @@ def api_logistica_gestion():
         return jsonify({"error": str(e)}), 500
 
 
+def _ruta_params():
+    import datetime as _d
+    f = request.args.get("fecha")
+    fecha = _d.date.fromisoformat(f) if f else data_loader_despachos_pg.hoy()
+    return fecha, (request.args.get("chofer") or "").strip()[:60] or None
+
+
+@app.route("/logistica/gestion/ruta")
+@login_requerido
+def logistica_gestion_ruta():
+    """Hoja de ruta imprimible (Imprimir / Guardar como PDF) de un chofer o de todos."""
+    try:
+        fecha, chofer = _ruta_params()
+    except ValueError:
+        return "Fecha no válida.", 400
+    return render_template("logistica_ruta.html", r=data_loader_despachos_pg.ruta(fecha, chofer),
+                           fecha=fecha, chofer=chofer)
+
+
+@app.route("/logistica/gestion/ruta.xlsx")
+@login_requerido
+def logistica_gestion_ruta_excel():
+    try:
+        fecha, chofer = _ruta_params()
+    except ValueError:
+        return "Fecha no válida.", 400
+    import re as _re
+    nombre = _re.sub(r"[^A-Za-z0-9]+", "_", chofer if chofer and chofer != data_loader_despachos_pg.SIN_CHOFER
+                    else ("sin_chofer" if chofer else "todos")).strip("_") or "chofer"
+    return send_file(data_loader_despachos_pg.ruta_excel(fecha, chofer), as_attachment=True,
+                     download_name=f"Ruta_{nombre}_{fecha.isoformat()}.xlsx",
+                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @app.route("/api/logistica/gestion/<int:did>")
 @login_requerido
 def api_logistica_gestion_detalle(did):

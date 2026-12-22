@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% set dia = ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][fecha.weekday()] %}
+<title>Hoja de ruta · {% if chofer == '__sin' %}Sin chofer{% elif chofer %}{{ chofer }}{% else %}Todos los choferes{% endif %} · {{ fecha.strftime('%d-%m-%Y') }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&display=swap">
+<style>
+  :root { --tinta: #14213a; --suave: #5b6578; --linea: #d5d9e0; --marino: #132647; --verde: #23801B; --rojo: #b91c1c; --fondo: #ffffff; --banda: #f3f5f8; }
+  * { box-sizing: border-box; }
+  html, body { background: var(--fondo); color: var(--tinta); }
+  body { margin: 0; font-family: "DM Sans", "Segoe UI", Arial, sans-serif; font-size: 12.5px; line-height: 1.35; }
+  .hoja { max-width: 1100px; margin: 0 auto; padding: 22px 24px 40px; }
+  .barra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+  .barra .esp { flex: 1; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--linea); background: #fff; color: var(--tinta); border-radius: 8px; padding: 8px 13px; font: inherit; font-weight: 700; font-size: 13px; text-decoration: none; cursor: pointer; }
+  .btn.prim { background: var(--verde); border-color: var(--verde); color: #fff; }
+  .btn:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+  .nota { color: var(--suave); font-size: 12px; }
+  .chofer { break-before: page; }
+  .chofer:first-of-type { break-before: auto; }
+  .cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 3px solid var(--marino); padding-bottom: 8px; margin-bottom: 10px; }
+  .cab h1 { margin: 0; font-size: 22px; letter-spacing: -.2px; color: var(--marino); }
+  .cab h1 span { font-weight: 600; color: var(--suave); }
+  .cab .meta { text-align: right; color: var(--suave); font-size: 12.5px; }
+  .cab .meta b { color: var(--tinta); font-size: 15px; }
+  .marca { font-weight: 800; letter-spacing: .5px; color: var(--marino); font-size: 12px; text-transform: uppercase; }
+  .marca i { font-style: normal; color: var(--verde); }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: #fff; background: var(--marino); padding: 6px 7px; }
+  td { border-bottom: 1px solid var(--linea); padding: 7px; vertical-align: top; word-wrap: break-word; }
+  tr { break-inside: avoid; }
+  tbody tr:nth-child(even) td { background: var(--banda); }
+  .n { font-size: 17px; font-weight: 800; color: var(--marino); text-align: center; }
+  .hora { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cli { font-weight: 700; font-size: 13.5px; }
+  .sub { color: var(--suave); font-size: 11.5px; }
+  .urg { display: inline-block; background: var(--rojo); color: #fff; font-weight: 800; font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-bottom: 3px; letter-spacing: .4px; }
+  .suc { display: inline-block; min-width: 26px; text-align: center; font-weight: 800; font-size: 10.5px; color: #fff; border-radius: 4px; padding: 2px 5px; background: #64748b; }
+  .s-SI { background: #1d4ed8; } .s-LC { background: #7c3aed; } .s-MT { background: #c2410c; } .s-MR { background: #0f766e; } .s-CH { background: #be185d; } .s-MP { background: #4d7c0f; }
+  a.mapa { color: #1d4ed8; text-decoration: none; }
+  a.mapa:hover { text-decoration: underline; }
+  .firma { height: 46px; border: 1px dashed #aab2bf; border-radius: 6px; }
+  .firma-lbl { font-size: 10px; color: var(--suave); margin-top: 3px; }
+  .vacio { padding: 40px; text-align: center; color: var(--suave); border: 1px dashed var(--linea); border-radius: 10px; }
+  .pie { margin-top: 14px; display: flex; justify-content: space-between; gap: 20px; color: var(--suave); font-size: 11.5px; }
+  .pie .linea { border-top: 1px solid var(--tinta); width: 220px; padding-top: 3px; text-align: center; margin-top: 34px; }
+  @page { size: A4 landscape; margin: 10mm; }
+  @media print {
+    .barra, .solo-pantalla { display: none !important; }
+    .hoja { padding: 0; max-width: none; }
+    a.mapa { color: var(--tinta); }
+    th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .suc, .urg, tbody tr:nth-child(even) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="hoja">
+  <div class="barra">
+    <button class="btn prim" onclick="window.print()">🖨 Imprimir / Guardar PDF</button>
+    <a class="btn" href="{{ url_for('logistica_gestion_ruta_excel', fecha=fecha.isoformat(), chofer=chofer or '') }}">⬇ Descargar Excel</a>
+    <span class="esp"></span>
+    <span class="nota">Para PDF: en la ventana de impresión elige “Guardar como PDF”.</span>
+  </div>
+
+  {% for g in r.choferes %}
+  <section class="chofer">
+    <div class="cab">
+      <div>
+        <div class="marca">Casa<i>Musa</i> · Hoja de ruta</div>
+        <h1>{{ g.chofer }} <span>· {{ dia }} {{ fecha.strftime('%d-%m-%Y') }}</span></h1>
+      </div>
+      <div class="meta"><b>{{ g.paradas|length }} parada{{ 's' if g.paradas|length != 1 }}</b><br>
+        {% set urg = g.paradas|selectattr('urgente')|list|length %}{% if urg %}<span style="color:var(--rojo);font-weight:700">{{ urg }} urgente{{ 's' if urg != 1 }}</span> · {% endif %}impresa <span class="js-ahora"></span>
+        {% if g.maps_ruta %}<div class="solo-pantalla" style="margin-top:6px"><a class="btn" href="{{ g.maps_ruta }}" target="_blank" rel="noopener">🗺 Ruta en Google Maps{% if g.maps_cortada %} (primeras 10){% endif %}</a></div>{% endif %}
+      </div>
+    </div>
+    <table>
+      <colgroup><col style="width:34px"><col style="width:98px"><col style="width:22%"><col style="width:20%"><col style="width:13%"><col style="width:48px"><col><col style="width:160px"></colgroup>
+      <thead><tr><th>#</th><th>Horario</th><th>Cliente / proveedor</th><th>Dirección</th><th>Contacto</th><th>Sale</th><th>Notas</th><th>Recibe</th></tr></thead>
+      <tbody>
+      {% for p in g.paradas %}
+        <tr>
+          <td class="n">{{ loop.index }}</td>
+          <td><span class="hora">{{ p.hora_inicio }}–{{ p.hora_cierre }}</span></td>
+          <td>{% if p.urgente %}<span class="urg">URGENTE · {{ p.intento }}º intento</span><br>{% endif %}
+            <span class="cli">{{ p.nombre }}</span>
+            <div class="sub">{{ p.numero }} · {{ p.tipo_nombre }} · {{ 'OV' if p.tipo == 'despacho_cliente' else 'OC' }} {{ p.documento }}</div>
+            {% if p.estado not in ('solicitado','en_preparacion','asignado','en_ruta') %}<div class="sub"><b>{{ p.estado_nombre }}</b></div>{% endif %}</td>
+          <td><a class="mapa" href="{{ p.maps }}" target="_blank" rel="noopener">{{ p.direccion }}</a><div class="sub"><b>{{ p.comuna }}</b></div></td>
+          <td>{{ p.contacto }}<div class="sub">{{ p.telefono }}</div></td>
+          <td><span class="suc s-{{ p.sucursal }}">{{ p.sucursal }}</span></td>
+          <td>{{ p.observaciones or '' }}</td>
+          <td><div class="firma"></div><div class="firma-lbl">Nombre · hora · firma</div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="pie">
+      <div>Despachos de {{ dia }} {{ fecha.strftime('%d-%m-%Y') }} agendados en Musa360. Ante una entrega fallida, avisar a Logística para marcarla “No realizado”.</div>
+      <div class="linea">Firma chofer</div>
+    </div>
+  </section>
+  {% else %}
+  <div class="vacio">No hay despachos{% if chofer == '__sin' %} sin chofer{% elif chofer %} de {{ chofer }}{% endif %} para el {{ dia }} {{ fecha.strftime('%d-%m-%Y') }}.</div>
+  {% endfor %}
+</div>
+<script>
+  document.querySelectorAll('.js-ahora').forEach(e => e.textContent = new Date().toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+</script>
+</body>
+</html>

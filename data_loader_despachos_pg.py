@@ -392,6 +392,96 @@ def panel(fecha):
     }
 
 
+SIN_CHOFER = "__sin"
+
+
+def _maps(*partes):
+    from urllib.parse import quote
+    return "https://www.google.com/maps/search/?api=1&query=" + quote(", ".join(p for p in partes if p) + ", Chile")
+
+
+def ruta(fecha, chofer=None):
+    """Hoja de ruta del dia (2026-12-22): despachos de un chofer (o de todos,
+    agrupados) ordenados por horario. Sin cancelados ni los que ya pasaron a
+    otro dia. chofer=SIN_CHOFER -> los que aun no tienen chofer."""
+    filtro, params = "", [fecha]
+    if chofer == SIN_CHOFER:
+        filtro = " AND d.chofer IS NULL"
+    elif chofer:
+        filtro, params = " AND d.chofer = %s", [fecha, chofer]
+    filas = [_fila(r) for r in db.query_all(
+        f"""SELECT d.*, NULL::date AS reintento_fecha FROM despacho d
+            WHERE d.fecha_entrega = %s AND d.estado <> 'cancelado' AND d.reintento_id IS NULL{filtro}
+            ORDER BY d.chofer NULLS LAST, d.urgente DESC, d.hora_inicio, d.hora_cierre, d.comuna, d.id""", params)]
+    grupos = {}
+    for f in filas:
+        f["maps"] = _maps(f["direccion"], f["comuna"])
+        grupos.setdefault(f["chofer"] or "Sin chofer", []).append(f)
+    salida = []
+    for ch, paradas in grupos.items():
+        # Ruta completa en Google Maps (hasta 10 paradas: destino + 9 intermedias).
+        from urllib.parse import quote
+        dirs = [f"{p['direccion']}, {p['comuna']}, Chile" for p in paradas[:10]]
+        url = ("https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + quote(dirs[-1])
+               + ("&waypoints=" + quote("|".join(dirs[:-1])) if len(dirs) > 1 else "")) if dirs else None
+        salida.append({"chofer": ch, "paradas": paradas, "maps_ruta": url, "maps_cortada": len(paradas) > 10})
+    return {"fecha": fecha.isoformat(), "choferes": salida, "total": len(filas)}
+
+
+def ruta_excel(fecha, chofer=None):
+    """Excel de la hoja de ruta: una hoja por chofer."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    r = ruta(fecha, chofer)
+    wb = Workbook()
+    wb.remove(wb.active)
+    cab = ["#", "Horario", "Despacho", "Tipo", "Cliente / proveedor", "OV / OC", "Dirección", "Comuna",
+           "Contacto", "Teléfono", "Sale de", "Observaciones", "Estado", "Mapa", "Recibió (nombre)", "Hora entrega", "Firma"]
+    anchos = [4, 12, 10, 18, 30, 12, 36, 16, 20, 15, 8, 36, 14, 10, 22, 12, 18]
+    fondo, linea = PatternFill("solid", fgColor="132647"), Side(style="thin", color="C9CED6")
+    usados = set()
+    for g in r["choferes"] or [{"chofer": chofer if chofer and chofer != SIN_CHOFER else "Sin despachos", "paradas": []}]:
+        nombre = re.sub(r"[\\/*?:\[\]]", "", g["chofer"])[:28] or "Chofer"
+        base, n = nombre, 2
+        while nombre in usados:
+            nombre, n = f"{base[:25]} {n}", n + 1
+        usados.add(nombre)
+        ws = wb.create_sheet(nombre)
+        ws.append([f"Hoja de ruta · {g['chofer']} · {fecha.strftime('%d-%m-%Y')} · {len(g['paradas'])} paradas"])
+        ws["A1"].font = Font(bold=True, size=13)
+        ws.append([])
+        ws.append(cab)
+        for c in ws[3]:
+            c.font, c.fill = Font(bold=True, color="FFFFFF"), fondo
+            c.alignment = Alignment(wrap_text=True, vertical="center")
+        for i, p in enumerate(g["paradas"], 1):
+            ws.append([i, f"{p['hora_inicio']}–{p['hora_cierre']}", p["numero"], p["tipo_nombre"], p["nombre"], p["documento"],
+                       p["direccion"], p["comuna"], p["contacto"], p["telefono"], p["sucursal"], p["observaciones"] or "",
+                       ("URGENTE · " if p["urgente"] else "") + p["estado_nombre"], "Abrir", "", "", ""])
+            fila = ws.max_row
+            ws.cell(fila, 14).hyperlink = p["maps"]
+            ws.cell(fila, 14).font = Font(color="1D4ED8", underline="single")
+            if p["urgente"]:
+                ws.cell(fila, 13).font = Font(bold=True, color="B91C1C")
+            for c in ws[fila]:
+                c.border = Border(bottom=linea)
+                c.alignment = Alignment(wrap_text=True, vertical="top")
+            ws.row_dimensions[fila].height = 32
+        for i, w in enumerate(anchos, 1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+        ws.freeze_panes = "A4"
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = "3:3"
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
 def historial(did):
     r = db.query_one("SELECT d.*, (SELECT x.fecha_entrega FROM despacho x WHERE x.id = d.reintento_id) AS reintento_fecha "
                      "FROM despacho d WHERE d.id = %s", (did,))
