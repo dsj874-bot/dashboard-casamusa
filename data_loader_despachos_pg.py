@@ -64,8 +64,31 @@ def sucursal_sugerida(usuario, sucursal_sesion=None):
     return SUFIJO_SUCURSAL.get(suf)
 
 
-def config(usuario, sucursal_sesion=None):
+OTRO_VENDEDOR = "__otro"
+
+
+def _vendedor(datos, vendedores):
+    """Vendedor de la venta (migracion 036). vendedores = {usuario: {nombre, sucursales}}
+    (cuentas de Musa360 que venden, armado en app.py). Si no tiene cuenta se
+    escribe el nombre (vendedor_usuario = "__otro"): queda anotado, pero no
+    puede seguirlo en Mis despachos."""
+    u = str(datos.get("vendedor_usuario") or "").strip()
+    if u and u != OTRO_VENDEDOR:
+        if u not in vendedores:
+            raise ValueError("Elige el vendedor de la lista.")
+        return vendedores[u]["nombre"], u
+    nombre = re.sub(r"\s+", " ", str(datos.get("vendedor") or "")).strip()
+    if not u or len(nombre) < 3:
+        raise ValueError("Indica el vendedor de la venta." if not u else "Escribe el nombre del vendedor.")
+    return nombre[:80], None
+
+
+def config(usuario, sucursal_sesion=None, vendedores=None):
+    vendedores = vendedores or {}
     return {
+        "vendedores": [{"usuario": k, "nombre": v["nombre"], "sucursales": v["sucursales"]}
+                       for k, v in sorted(vendedores.items(), key=lambda x: x[1]["nombre"])],
+        "vendedor_yo": usuario if usuario in vendedores else None,
         "tipos": [{"valor": k, "nombre": v} for k, v in TIPOS.items()],
         "sucursales": SUCURSALES,
         "sucursal_sugerida": sucursal_sugerida(usuario, sucursal_sesion),
@@ -94,9 +117,10 @@ def _hora(valor, nombre):
         raise ValueError(f"Indica el {nombre} (hh:mm).")
 
 
-def validar(datos):
+def validar(datos, vendedores=None):
     """Valida y normaliza lo que viene del formulario. Lanza ValueError con
-    un mensaje para el vendedor."""
+    un mensaje para el vendedor. Con vendedores (dict de app.py) exige y
+    devuelve tambien el vendedor de la venta."""
     tipo = datos.get("tipo")
     if tipo not in TIPOS:
         raise ValueError("Elige el tipo de solicitud.")
@@ -123,7 +147,11 @@ def validar(datos):
     telefono = _texto(datos, "telefono", "el teléfono de contacto", 1, 40)
     if len(re.sub(r"\D", "", telefono)) < 8:
         raise ValueError("El teléfono de contacto debe tener al menos 8 dígitos.")
+    extra = {}
+    if vendedores is not None:
+        extra["vendedor"], extra["vendedor_usuario"] = _vendedor(datos, vendedores)
     return {
+        **extra,
         "tipo": tipo,
         "fecha_entrega": fecha,
         "nombre": _texto(datos, "nombre", "el nombre del cliente o proveedor", 2, 150),
@@ -139,17 +167,17 @@ def validar(datos):
     }
 
 
-def crear(datos, usuario, nombre):
-    d = validar(datos)
+def crear(datos, usuario, nombre, vendedores):
+    d = validar(datos, vendedores)
     with db.conexion_pool() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO despacho (tipo, fecha_entrega, nombre, documento, sucursal, direccion, comuna,
                                          hora_inicio, hora_cierre, contacto, telefono, observaciones,
-                                         solicitante, solicitante_nombre, actualizado_por)
+                                         solicitante, solicitante_nombre, actualizado_por, vendedor, vendedor_usuario)
                    VALUES (%(tipo)s, %(fecha_entrega)s, %(nombre)s, %(documento)s, %(sucursal)s, %(direccion)s,
                            %(comuna)s, %(hora_inicio)s, %(hora_cierre)s, %(contacto)s, %(telefono)s,
-                           %(observaciones)s, %(u)s, %(n)s, %(u)s)
+                           %(observaciones)s, %(u)s, %(n)s, %(u)s, %(vendedor)s, %(vendedor_usuario)s)
                    RETURNING id""",
                 {**d, "u": usuario, "n": nombre},
             )
@@ -186,6 +214,8 @@ def _fila(r):
         "motivo": r["motivo"],
         "solicitante": r["solicitante"],
         "solicitante_nombre": r["solicitante_nombre"],
+        "vendedor": r.get("vendedor"),
+        "vendedor_usuario": r.get("vendedor_usuario"),
         "creado_en": r["creado_en"].astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m-%Y %H:%M"),
         "intento": r.get("intento") or 1,
         "urgente": bool(r.get("urgente")),
@@ -197,11 +227,11 @@ def _fila(r):
 
 
 def listar(usuario, alcance="propios", sucursales=None, desde=None, hasta=None, estado=None, limite=500):
-    """alcance: 'propios' (los que agendo el usuario), 'sucursal' (los de sus
-    sucursales) o 'todos' (Logistica/gerencia)."""
+    """alcance: 'propios' (los que agendo el usuario o donde es el vendedor),
+    'sucursal' (los de sus sucursales) o 'todos' (Logistica/gerencia)."""
     where, params = [], []
     if alcance == "propios":
-        where.append("solicitante = %s"); params.append(usuario)
+        where.append("(solicitante = %s OR vendedor_usuario = %s)"); params += [usuario, usuario]
     elif alcance == "sucursal":
         where.append("sucursal = ANY(%s)"); params.append(list(sucursales or []))
     if desde:
@@ -275,10 +305,10 @@ def _crear_reintento(cur, d, comentario_falla):
     cur.execute(
         """INSERT INTO despacho (tipo, fecha_entrega, nombre, documento, sucursal, direccion, comuna, hora_inicio,
                                  hora_cierre, contacto, telefono, observaciones, estado, solicitante, solicitante_nombre,
-                                 actualizado_por, intento, urgente, fecha_original, origen_id)
+                                 actualizado_por, intento, urgente, fecha_original, origen_id, vendedor, vendedor_usuario)
            VALUES (%(tipo)s, %(f)s, %(nombre)s, %(documento)s, %(sucursal)s, %(direccion)s, %(comuna)s, %(hora_inicio)s,
                    %(hora_cierre)s, %(contacto)s, %(telefono)s, %(observaciones)s, 'solicitado', %(solicitante)s,
-                   %(solicitante_nombre)s, 'sistema', %(intento)s, true, %(fo)s, %(id)s)
+                   %(solicitante_nombre)s, 'sistema', %(intento)s, true, %(fo)s, %(id)s, %(vendedor)s, %(vendedor_usuario)s)
            RETURNING id""",
         {**d, "f": fecha, "intento": (d.get("intento") or 1) + 1, "fo": d.get("fecha_original") or d["fecha_entrega"]})
     nuevo = cur.fetchone()["id"]
@@ -340,7 +370,7 @@ def choferes():
         "SELECT nombre FROM despacho_chofer WHERE activo ORDER BY creado_en, nombre")]
 
 
-def panel(fecha):
+def panel(fecha, vendedores=None):
     """Despachos del dia + atrasados (dias anteriores sin cerrar) + resumen."""
     rodar_pendientes()
     filas = [_fila(r) for r in db.query_all(
@@ -380,6 +410,7 @@ def panel(fecha):
         "carga_chofer": [{"chofer": k, "n": v, "alta": v > CARGA_ALTA_CHOFER}
                          for k, v in sorted(carga.items(), key=lambda x: -x[1])],
         "choferes": choferes(),
+        "vendedores": config(None, None, vendedores)["vendedores"],
         "motivos": MOTIVOS,
         "motivos_todos": {**MOTIVOS, **MOTIVO_AUTO},
         "estados": ESTADOS,
@@ -437,9 +468,9 @@ def ruta_excel(fecha, chofer=None):
     r = ruta(fecha, chofer)
     wb = Workbook()
     wb.remove(wb.active)
-    cab = ["#", "Horario", "Despacho", "Tipo", "Cliente / proveedor", "OV / OC", "Dirección", "Comuna",
+    cab = ["#", "Horario", "Despacho", "Tipo", "Cliente / proveedor", "OV / OC", "Vendedor", "Dirección", "Comuna",
            "Contacto", "Teléfono", "Sale de", "Observaciones", "Estado", "Mapa", "Recibió (nombre)", "Hora entrega", "Firma"]
-    anchos = [4, 12, 10, 18, 30, 12, 36, 16, 20, 15, 8, 36, 14, 10, 22, 12, 18]
+    anchos = [4, 12, 10, 18, 30, 12, 20, 36, 16, 20, 15, 8, 36, 14, 10, 22, 12, 18]
     fondo, linea = PatternFill("solid", fgColor="132647"), Side(style="thin", color="C9CED6")
     usados = set()
     for g in r["choferes"] or [{"chofer": chofer if chofer and chofer != SIN_CHOFER else "Sin despachos", "paradas": []}]:
@@ -458,13 +489,13 @@ def ruta_excel(fecha, chofer=None):
             c.alignment = Alignment(wrap_text=True, vertical="center")
         for i, p in enumerate(g["paradas"], 1):
             ws.append([i, f"{p['hora_inicio']}–{p['hora_cierre']}", p["numero"], p["tipo_nombre"], p["nombre"], p["documento"],
-                       p["direccion"], p["comuna"], p["contacto"], p["telefono"], p["sucursal"], p["observaciones"] or "",
+                       p.get("vendedor") or "", p["direccion"], p["comuna"], p["contacto"], p["telefono"], p["sucursal"], p["observaciones"] or "",
                        ("URGENTE · " if p["urgente"] else "") + p["estado_nombre"], "Abrir", "", "", ""])
             fila = ws.max_row
-            ws.cell(fila, 14).hyperlink = p["maps"]
-            ws.cell(fila, 14).font = Font(color="1D4ED8", underline="single")
+            ws.cell(fila, 15).hyperlink = p["maps"]
+            ws.cell(fila, 15).font = Font(color="1D4ED8", underline="single")
             if p["urgente"]:
-                ws.cell(fila, 13).font = Font(bold=True, color="B91C1C")
+                ws.cell(fila, 14).font = Font(bold=True, color="B91C1C")
             for c in ws[fila]:
                 c.border = Border(bottom=linea)
                 c.alignment = Alignment(wrap_text=True, vertical="top")
@@ -497,7 +528,7 @@ def historial(did):
     } for e in ev]}
 
 
-def gestionar(did, accion, usuario, datos):
+def gestionar(did, accion, usuario, datos, vendedores=None):
     """Acciones de Logistica. accion:
        chofer       {chofer}            asigna/cambia chofer (pasa a 'asignado' si estaba sin asignar)
        estado       {estado}            en_preparacion | asignado | en_ruta | realizado | solicitado
@@ -592,15 +623,22 @@ def gestionar(did, accion, usuario, datos):
                 base["fecha_entrega"] = max(d["fecha_entrega"], hoy()).isoformat()
                 nuevos = validar({**base, **{k: v for k, v in datos.items() if k in base and k != "fecha_entrega"}})
                 nuevos.pop("fecha_entrega")
+                if datos.get("vendedor_usuario") and vendedores is not None:
+                    nuevos["vendedor"], nuevos["vendedor_usuario"] = _vendedor(datos, vendedores)
                 etiquetas = {"tipo": "tipo", "nombre": "cliente/proveedor", "documento": "OV/OC", "sucursal": "sucursal",
                              "direccion": "dirección", "comuna": "comuna", "contacto": "contacto", "telefono": "teléfono",
-                             "observaciones": "observaciones", "hora_inicio": "desde", "hora_cierre": "hasta"}
+                             "observaciones": "observaciones", "hora_inicio": "desde", "hora_cierre": "hasta",
+                             "vendedor": "vendedor"}
                 cambios = []
                 for k, v in nuevos.items():
-                    if v != d[k]:
+                    if k == "vendedor_usuario":
+                        if v != d.get(k):
+                            sets[k] = v
+                        continue
+                    if v != d.get(k):
                         sets[k] = v
                         ver = lambda x: x.strftime("%H:%M") if isinstance(x, dt.time) else (TIPOS.get(x, x) if k == "tipo" else (x or "—"))
-                        cambios.append(f"{etiquetas[k]}: {ver(d[k])} → {ver(v)}")
+                        cambios.append(f"{etiquetas[k]}: {ver(d.get(k))} → {ver(v)}")
                 if not cambios:
                     raise ValueError("No cambiaste ningún dato.")
                 comentario = ("Datos editados · " + "; ".join(cambios))[:1000]

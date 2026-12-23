@@ -88,7 +88,7 @@
           <td><span class="hora">{{ p.hora_inicio }}–{{ p.hora_cierre }}</span></td>
           <td>{% if p.urgente %}<span class="urg">URGENTE · {{ p.intento }}º intento</span><br>{% endif %}
             <span class="cli">{{ p.nombre }}</span>
-            <div class="sub">{{ p.numero }} · {{ p.tipo_nombre }} · {{ 'OV' if p.tipo == 'despacho_cliente' else 'OC' }} {{ p.documento }}</div>
+            <div class="sub">{{ p.numero }} · {{ p.tipo_nombre }} · {{ 'OV' if p.tipo == 'despacho_cliente' else 'OC' }} {{ p.documento }}{% if p.vendedor %} · Vend. {{ p.vendedor }}{% endif %}</div>
             {% if p.estado not in ('solicitado','en_preparacion','asignado','en_ruta') %}<div class="sub"><b>{{ p.estado_nombre }}</b></div>{% endif %}</td>
           <td><a class="mapa" href="{{ p.maps }}" target="_blank" rel="noopener">{{ p.direccion }}</a><div class="sub"><b>{{ p.comuna }}</b></div></td>
           <td>{{ p.contacto }}<div class="sub">{{ p.telefono }}</div></td>

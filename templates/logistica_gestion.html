@@ -84,6 +84,7 @@
   .lg-filtro .lg-chip { display: inline-flex; align-items: center; gap: 4px; }
   .lg-filtro .lg-chip .lg-suc { margin-right: 0; }
   .lg-filtro .lg-chip b { font-variant-numeric: tabular-nums; }
+  .lg-sel-vend { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font: inherit; font-size: 12.5px; padding: 4px 10px; }
   .lg-form label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted2); }
   .lg-form[hidden] { display: none; }
   .lg-ruta { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -136,6 +137,7 @@
   <div class="lg-kpis" id="kpis"></div>
   <div class="lg-filtro" id="filtro-suc" role="group" aria-label="Filtrar por sucursal"></div>
   <div class="lg-filtro" id="filtro-chofer" role="group" aria-label="Filtrar por chofer"></div>
+  <div class="lg-filtro" id="filtro-vend"></div>
   <div class="lg-carga" id="carga"></div>
   <div id="atrasados"></div>
 
@@ -161,7 +163,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const ICONO = { despacho_cliente: '🚚', retiro_proveedor: '📦', devolucion_proveedor: '↩️' };
-  let fecha = null, P = null, abierto = null, filtroSuc = '', filtroChofer = '';
+  let fecha = null, P = null, abierto = null, filtroSuc = '', filtroChofer = '', filtroVend = '';
   const SIN = '__sin';
   const sucBadge = (s) => `<span class="lg-suc s-${esc(s)}" title="Sucursal ${esc(s)}">${esc(s)}</span>`;
 
@@ -222,8 +224,18 @@
       chs.map(c => `<button class="lg-chip${filtroChofer === c ? ' sel' : ''}" data-ch="${esc(c)}" aria-pressed="${filtroChofer === c}">🚚 ${esc(c)} <b>${porCh[c]}</b></button>`).join('') +
       (porCh[SIN] ? `<button class="lg-chip${filtroChofer === SIN ? ' sel' : ''}" data-ch="${SIN}" aria-pressed="${filtroChofer === SIN}">Sin chofer <b>${porCh[SIN]}</b></button>` : '') +
       rutaBtns() : '';
+    // Filtro por vendedor (2026-12-23): lista desplegable, se combina con los otros dos.
+    const enCh = enSuc.filter(d => !filtroChofer || (filtroChofer === SIN ? !d.chofer : d.chofer === filtroChofer));
+    const porV = {};
+    for (const d of enCh) { const k = d.vendedor || SIN; porV[k] = (porV[k] || 0) + 1; }
+    if (filtroVend && !porV[filtroVend]) filtroVend = '';
+    const vs = Object.keys(porV).filter(k => k !== SIN).sort((a, b) => a.localeCompare(b));
+    $('filtro-vend').innerHTML = enCh.length ? `<label for="sel-vend">Vendedor:</label> <select id="sel-vend" class="lg-sel-vend">
+      <option value="">Todos (${enCh.length})</option>${vs.map(v => `<option value="${esc(v)}"${filtroVend === v ? ' selected' : ''}>${esc(v)} (${porV[v]})</option>`).join('')}
+      ${porV[SIN] ? `<option value="${SIN}"${filtroVend === SIN ? ' selected' : ''}>Sin vendedor (${porV[SIN]})</option>` : ''}</select>` : '';
     const pasa = (d) => (!filtroSuc || d.sucursal === filtroSuc) &&
-      (!filtroChofer || (filtroChofer === SIN ? !d.chofer : d.chofer === filtroChofer));
+      (!filtroChofer || (filtroChofer === SIN ? !d.chofer : d.chofer === filtroChofer)) &&
+      (!filtroVend || (filtroVend === SIN ? !d.vendedor : d.vendedor === filtroVend));
     const atr = P.atrasados.filter(pasa), delDia = P.despachos.filter(pasa);
 
     $('atrasados').innerHTML = atr.length
@@ -296,6 +308,8 @@
   }
 
   document.addEventListener('change', async e => {
+    if (e.target.id === 'sel-vend') { filtroVend = e.target.value; pintar(); return; }
+    if (e.target.id === 'ed-vendedor') { $('ed-vend-otro').hidden = e.target.value !== '__otro'; return; }
     const s = e.target.closest('select[data-chofer]'); if (!s) return;
     let v = s.value;
     if (v === '__otro') { v = (prompt('Nombre del chofer:') || '').trim(); if (!v) { pintar(); return; } }
@@ -335,6 +349,7 @@
         <dt>Dirección</dt><dd>${esc(d.direccion)}, ${esc(d.comuna)}</dd>
         <dt>Contacto</dt><dd>${esc(d.contacto)} · <a href="tel:${esc(d.telefono.replace(/[^\d+]/g, ''))}" style="color:inherit">${esc(d.telefono)}</a></dd>
         <dt>Chofer</dt><dd>${esc(d.chofer || '—')}</dd>
+        <dt>Vendedor</dt><dd>${esc(d.vendedor || '—')}</dd>
         <dt>Agendó</dt><dd>${esc(d.solicitante_nombre || d.solicitante)} · ${esc(d.creado_en)}</dd>
         ${d.observaciones ? `<dt>Observaciones</dt><dd style="white-space:pre-wrap">${esc(d.observaciones)}</dd>` : ''}
       </dl>
@@ -370,7 +385,8 @@
       const v = (k) => $('ed-' + k).value;
       accion(id, 'editar', { tipo: v('tipo'), nombre: v('nombre'), documento: v('documento'), sucursal: v('sucursal'),
         direccion: v('direccion'), comuna: v('comuna'), contacto: v('contacto'), telefono: v('telefono'),
-        hora_inicio: v('hora_inicio'), hora_cierre: v('hora_cierre'), observaciones: v('observaciones') });
+        hora_inicio: v('hora_inicio'), hora_cierre: v('hora_cierre'), observaciones: v('observaciones'),
+        vendedor_usuario: v('vendedor'), vendedor: $('ed-vend-otro').value });
     };
     if ($('btn-can')) $('btn-can').onclick = async () => { if (confirm('¿Cancelar este despacho?') && await accion(id, 'cancelar', { comentario: $('can-txt').value })) cerrar(); };
     if (!refresco) {
@@ -406,6 +422,10 @@
           <label>Desde<input type="time" id="ed-hora_inicio" value="${esc(d.hora_inicio)}"></label>
           <label>Hasta<input type="time" id="ed-hora_cierre" value="${esc(d.hora_cierre)}"></label>
         </div>
+        <label>Vendedor<select id="ed-vendedor">${d.vendedor ? '' : '<option value="" selected>Sin vendedor</option>'}
+          ${opt(P.vendedores.map(x => [x.usuario, x.nombre]), d.vendedor_usuario || (d.vendedor ? '__otro' : ''))}
+          <option value="__otro"${d.vendedor && !d.vendedor_usuario ? ' selected' : ''}>Otro (sin cuenta en Musa360)…</option></select>
+          <input id="ed-vend-otro" value="${esc(d.vendedor_usuario ? '' : (d.vendedor || ''))}" maxlength="80" placeholder="Nombre del vendedor" ${d.vendedor && !d.vendedor_usuario ? '' : 'hidden'} style="margin-top:6px"></label>
         <label>Observaciones<textarea id="ed-observaciones" maxlength="1000">${esc(d.observaciones || '')}</textarea></label>
         <div style="display:flex;gap:6px"><button class="btn primario" id="btn-edit">Guardar cambios</button><button class="btn" id="btn-edit-cerrar">Cerrar sin guardar</button></div>
         <div class="lg-act">La fecha se cambia en Reprogramar. Cada cambio queda en el historial.</div>

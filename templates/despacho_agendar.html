@@ -95,6 +95,21 @@
     </div>
 
     <div class="da-card">
+      <div class="da-titulo">Vendedor de la venta</div>
+      <div class="da-fila">
+        <div class="da-campo">
+          <label for="f-vendedor">Vendedor<span class="ob">*</span></label>
+          <select id="f-vendedor" required></select>
+          <div class="da-ayuda">Con cuenta en Musa360 podrá seguir el despacho en "Mis despachos".</div>
+        </div>
+        <div class="da-campo oculto" id="campo-vend-otro">
+          <label for="f-vend-otro">Nombre del vendedor<span class="ob">*</span></label>
+          <input id="f-vend-otro" autocomplete="off" maxlength="80" placeholder="Nombre y apellido">
+        </div>
+      </div>
+    </div>
+
+    <div class="da-card">
       <div class="da-titulo" id="titulo-quien">Cliente y destino</div>
       <div class="da-fila">
         <div class="da-campo"><label for="f-nombre" id="lbl-nombre">Cliente<span class="ob">*</span></label><input id="f-nombre" autocomplete="off" maxlength="150" required></div>
@@ -158,6 +173,19 @@
       + '<optgroup label="Fuera de Santiago (región)">' + cfg.regiones.map(op).join('') + '</optgroup>'
       + '<optgroup label="Otro">' + op(cfg.transporte) + '</optgroup>';
   }
+  function pintarVendedores() {
+    const sel = $('f-vendedor'), actual = sel.value || cfg.vendedor_yo || '';
+    const op = (v) => `<option value="${esc(v.usuario)}"${v.usuario === actual ? ' selected' : ''}>${esc(v.nombre)}</option>`;
+    const deSuc = cfg.vendedores.filter(v => sucursal && v.sucursales.includes(sucursal));
+    const otros = cfg.vendedores.filter(v => !deSuc.includes(v));
+    sel.innerHTML = `<option value="">Elige…</option>`
+      + (deSuc.length ? `<optgroup label="De ${esc(sucursal)}">${deSuc.map(op).join('')}</optgroup>` : '')
+      + `<optgroup label="${deSuc.length ? 'Otras sucursales' : 'Vendedores'}">${otros.map(op).join('')}</optgroup>`
+      + `<optgroup label="Sin cuenta en Musa360"><option value="__otro"${actual === '__otro' ? ' selected' : ''}>Otro (escribir nombre)…</option></optgroup>`;
+    revisarVendedor();
+  }
+  function revisarVendedor() { $('campo-vend-otro').classList.toggle('oculto', $('f-vendedor').value !== '__otro'); }
+
   function revisarFecha() {
     const v = $('f-fecha').value, a = $('ayuda-fecha');
     a.className = 'da-ayuda'; a.textContent = '';
@@ -169,7 +197,8 @@
   }
 
   $('tipos').addEventListener('click', e => { const b = e.target.closest('.da-tipo'); if (b) { tipo = b.dataset.v; pintarTipos(); } });
-  $('sucursales').addEventListener('click', e => { const b = e.target.closest('.da-chip'); if (b) { sucursal = b.dataset.v; pintarSucursales(); } });
+  $('sucursales').addEventListener('click', e => { const b = e.target.closest('.da-chip'); if (b) { sucursal = b.dataset.v; pintarSucursales(); pintarVendedores(); } });
+  $('f-vendedor').addEventListener('change', () => { revisarVendedor(); if ($('f-vendedor').value === '__otro') $('f-vend-otro').focus(); });
   $('rangos').addEventListener('click', e => {
     const b = e.target.closest('.da-chip'); if (!b) return;
     $('f-ini').value = b.dataset.ini; $('f-fin').value = b.dataset.fin;
@@ -188,6 +217,8 @@
     if (!sucursal) return error('Elige la sucursal de origen.');
     if (!$('f-ini').value || !$('f-fin').value) return error('Indica el horario de recepción (desde y hasta).');
     if ($('f-fin').value <= $('f-ini').value) return error('El horario "hasta" debe ser después del "desde".');
+    if (!$('f-vendedor').value) { $('f-vendedor').focus(); return error('Elige el vendedor de la venta.'); }
+    if ($('f-vendedor').value === '__otro' && $('f-vend-otro').value.trim().length < 3) { $('f-vend-otro').focus(); return error('Escribe el nombre del vendedor.'); }
     const faltan = [['f-nombre', $('lbl-nombre').textContent.replace('*','')], ['f-documento', $('lbl-documento').textContent.replace('*','')],
       ['f-direccion', 'Dirección de destino'], ['f-comuna', 'Comuna de destino'], ['f-contacto', 'Persona de contacto'], ['f-telefono', 'Teléfono de contacto']]
       .filter(([id]) => !$(id).value.trim());
@@ -199,12 +230,13 @@
         tipo, sucursal, fecha_entrega: $('f-fecha').value, hora_inicio: $('f-ini').value, hora_cierre: $('f-fin').value,
         nombre: $('f-nombre').value, documento: $('f-documento').value, direccion: $('f-direccion').value,
         comuna: $('f-comuna').value, contacto: $('f-contacto').value, telefono: $('f-telefono').value,
-        observaciones: $('f-obs').value }) });
+        observaciones: $('f-obs').value, vendedor_usuario: $('f-vendedor').value, vendedor: $('f-vend-otro').value }) });
       const d = await r.json().catch(() => ({ ok: false, msg: 'Respuesta inválida del servidor.' }));
       if (!d.ok) return error(d.msg || 'No se pudo agendar.');
       const f = new Date($('f-fecha').value + 'T12:00:00');
       $('ok-num').textContent = d.numero;
-      $('ok-det').innerHTML = `${esc($('f-nombre').value)} · ${esc($('f-comuna').value)}<br>`
+      const vend = $('f-vendedor').value === '__otro' ? $('f-vend-otro').value : $('f-vendedor').selectedOptions[0].textContent;
+      $('ok-det').innerHTML = `${esc($('f-nombre').value)} · ${esc($('f-comuna').value)} · vendedor ${esc(vend)}<br>`
         + `${f.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}, ${$('f-ini').value}–${$('f-fin').value} · desde ${sucursal}`;
       $('form').classList.add('oculto'); $('exito').classList.remove('oculto');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -216,14 +248,14 @@
   $('btn-otro').addEventListener('click', () => {
     $('form').reset(); tipo = null; sucursal = cfg.sucursal_sugerida || null;
     document.querySelectorAll('#rangos .da-chip').forEach(x => x.classList.remove('sel'));
-    $('f-fecha').min = cfg.hoy; revisarFecha(); pintarTipos(); pintarSucursales();
+    $('f-fecha').min = cfg.hoy; revisarFecha(); pintarTipos(); pintarSucursales(); $('f-vendedor').value = ''; pintarVendedores();
     $('exito').classList.add('oculto'); $('form').classList.remove('oculto'); window.scrollTo({ top: 0 });
   });
 
   fetch('/api/despachos/config').then(r => r.json()).then(c => {
     cfg = c; sucursal = c.sucursal_sugerida || null;
     $('f-fecha').min = c.hoy;
-    pintarTipos(); pintarSucursales(); pintarComunas();
+    pintarTipos(); pintarSucursales(); pintarComunas(); pintarVendedores();
   }).catch(() => error('No se pudo cargar el formulario. Recarga la página.'));
 })();
 </script>

@@ -2165,6 +2165,33 @@ def api_logistica():
 #  Abierto a todas las cuentas. Alcance de la lista: Logistica/gerencia ve
 #  todo; jefe de sucursal, su(s) sucursal(es); el resto, lo que agendo.
 # ══════════════════════════════════════════════════════
+# Vendedor de la venta en cada despacho (migracion 036, 2026-12-23): cuentas
+# de Musa360 que venden. Con cuenta, el vendedor ve y sigue el despacho en
+# "Mis despachos" aunque lo agende otra persona. Sin cuenta se escribe el nombre.
+_SUFIJO_SUC_VENDEDOR = {"mp": "MP", "ch": "CH", "mt": "MT", "mr": "MR", "lc": "LC", "si": "SI", "cmd": "SI"}
+# Jefes de sucursal que tambien venden (su cuenta no tiene "vendedor").
+_JEFES_QUE_VENDEN = {
+    "gcarrasco@casamusa.cl": ("Germán Carrasco", ["MT"]),
+    "sarjona@casamusa.cl":   ("Steve Arjona", ["LC"]),
+    "evalera@casamusa.cl":   ("Elismar Valera", ["MR"]),
+    "jvillegas@casamusa.cl": ("José Villegas", ["CH", "MP"]),
+}
+# Renunciaron (nov-2026) pero la cuenta sigue en GERENTES.
+_NO_VENDEN_YA = {"fflores.si"}
+
+
+def _vendedores_despacho():
+    out = {}
+    for u, g in GERENTES.items():
+        if g.get("vendedor") and u not in _NO_VENDEN_YA:
+            suc = _SUFIJO_SUC_VENDEDOR.get(u.rsplit(".", 1)[-1].lower())
+            out[u] = {"nombre": g["nombre"], "sucursales": [suc] if suc else []}
+    for u, (nombre, sucs) in _JEFES_QUE_VENDEN.items():
+        if u in GERENTES:
+            out[u] = {"nombre": nombre, "sucursales": sucs}
+    return out
+
+
 def _desp_alcance():
     if session.get("usuario") in USUARIOS_LOGISTICA:
         return "todos", None
@@ -2202,7 +2229,8 @@ def despachos_lista():
 def api_despachos_config():
     alcance, sucs = _desp_alcance()
     return jsonify(data_loader_despachos_pg.config(
-        session.get("usuario"), sucs[0] if alcance == "sucursal" and len(sucs) == 1 else session.get("sucursal")))
+        session.get("usuario"), sucs[0] if alcance == "sucursal" and len(sucs) == 1 else session.get("sucursal"),
+        _vendedores_despacho()))
 
 
 @app.route("/api/despachos", methods=["GET", "POST"])
@@ -2221,7 +2249,8 @@ def api_despachos():
             return jsonify({"error": str(e)}), 500
     try:
         datos = request.get_json(silent=True) or {}
-        did, numero = data_loader_despachos_pg.crear(datos, session.get("usuario"), session.get("nombre"))
+        did, numero = data_loader_despachos_pg.crear(datos, session.get("usuario"), session.get("nombre"),
+                                                     _vendedores_despacho())
         return jsonify({"ok": True, "id": did, "numero": numero,
                         "msg": f"Despacho {numero} agendado. Logística ya lo ve."})
     except ValueError as e:
@@ -2244,7 +2273,7 @@ def api_logistica_gestion():
     try:
         f = request.args.get("fecha")
         fecha = _d.date.fromisoformat(f) if f else data_loader_despachos_pg.hoy()
-        return jsonify({**data_loader_despachos_pg.panel(fecha),
+        return jsonify({**data_loader_despachos_pg.panel(fecha, _vendedores_despacho()),
                         "puede_editar": session.get("usuario") in USUARIOS_DESPACHO_EDITAR})
     except ValueError:
         return jsonify({"error": "Fecha no válida."}), 400
@@ -2301,7 +2330,8 @@ def api_logistica_gestion_accion(did, accion):
     if accion == "editar" and session.get("usuario") not in USUARIOS_DESPACHO_EDITAR:
         return jsonify({"ok": False, "msg": "No tienes permiso para editar los datos del despacho."}), 403
     try:
-        fila = data_loader_despachos_pg.gestionar(did, accion, session.get("usuario"), request.get_json(silent=True) or {})
+        fila = data_loader_despachos_pg.gestionar(did, accion, session.get("usuario"), request.get_json(silent=True) or {},
+                                                  _vendedores_despacho())
         return jsonify({"ok": True, "despacho": fila})
     except ValueError as e:
         return jsonify({"ok": False, "msg": str(e)}), 400
