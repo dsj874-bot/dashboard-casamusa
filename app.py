@@ -1976,7 +1976,9 @@ def api_cron_confirmar_fecha():
 
     try:
         ahora = _dt.now(ZoneInfo("America/Santiago"))
-        dia = ahora.date() if ahora.hour >= 19 else ahora.date() - _td(days=1)
+        # Siempre el dia anterior (27-12-2026): corre a la 1:00 de Chile y
+        # deja "Datos al" en ayer, para el mes y el año.
+        dia = ahora.date() - _td(days=1)
         data_loader_pg.confirmar_fecha_pg(dia, updated_by="cron_vercel")
         # El corte vigente puede ser MAYOR que el dia confirmado: si ya
         # hay ventas cargadas de un dia posterior, manda ese. Se devuelve

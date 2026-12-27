@@ -578,10 +578,9 @@ def confirmar_dia_sin_ventas(on_confirmado=None):
     si tuvo venta real, subir el archivo despues corrige el numero real
     (la fecha confirmada es solo un tope de corte, no un valor fijo).
 
-    OJO fecha a confirmar: el dia de HOY solo se da por cerrado a partir
-    de las 19:00 (hora en que corre la tarea programada) — si esto se
-    ejecuta antes de esa hora (ej. a mano, de dia), hoy todavia puede
-    tener venta sin cargar, asi que se confirma el dia ANTERIOR, no hoy.
+    Fecha a confirmar: SIEMPRE el dia anterior (27-12-2026). Antes, desde
+    las 19:00 se confirmaba el mismo dia y el corte quedaba con la venta
+    de hoy incompleta.
 
     on_confirmado(fecha): callback opcional, SIEMPRE llamado con la
     fecha confirmada vigente (la recien escrita, o la que ya estaba si
@@ -595,7 +594,10 @@ def confirmar_dia_sin_ventas(on_confirmado=None):
     afecta el resultado local -- se reporta como "pg_sync_error".
     """
     hoy = _hoy()
-    dia_a_confirmar = hoy if datetime.now().hour >= 19 else hoy - timedelta(days=1)
+    # Regla vigente (27-12-2026, pedido de David): el corte SIEMPRE es el
+    # dia anterior. Antes, despues de las 19:00 se daba por cerrado el
+    # mismo dia, y el corte quedaba en "hoy" con la venta incompleta.
+    dia_a_confirmar = hoy - timedelta(days=1)
 
     actual = _leer_fecha_confirmada()
     ya_estaba = bool(actual and actual >= dia_a_confirmar)
