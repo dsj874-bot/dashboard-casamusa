@@ -326,8 +326,29 @@ def _siguiente_dia_habil(d):
     return x + timedelta(days=1) if x.weekday() == 6 else x
 
 
+def _dias_habiles(d, n=14):
+    """Ultimos n dias habiles hasta d (inclusive), del mas reciente al mas
+    antiguo. Habil = lunes a sabado con venta real (5+ documentos): asi
+    quedan fuera domingos y feriados, que traen 0-1 documento suelto."""
+    return [r["f"] for r in db.query_all(f"""
+        select fecha_conta f from v_ventas
+         where fecha_conta <= %s and fecha_conta > %s and {NA}
+           and extract(isodow from fecha_conta) between 1 and 6
+         group by 1 having count(distinct doc_sap) >= 5
+         order by 1 desc limit %s""", (d, d - timedelta(days=n * 3), n))]
+
+
 def calcular(d):
-    lunes = d - timedelta(days=d.weekday())
+    # "Semana" = ventana movil de los ultimos 7 dias HABILES hasta ayer
+    # (pedido del Gerente General, 27-12-2026): ya no se reinicia el lunes.
+    # Se compara con los 7 dias habiles anteriores. La variable se sigue
+    # llamando `lunes` (inicio de la ventana) para no tocar el resto.
+    hab = _dias_habiles(d)
+    lunes = hab[6] if len(hab) >= 7 else d - timedelta(days=d.weekday())
+    if len(hab) >= 14:
+        ant_ini, ant_fin = hab[13], hab[7]
+    else:
+        ant_ini, ant_fin = lunes - timedelta(days=7), d - timedelta(days=7)
     mes_ini = d.replace(day=1)
     try:
         d_ant = d.replace(year=d.year - 1)
@@ -336,7 +357,7 @@ def calcular(d):
 
     ayer = _ventas_tot(d, d)
     semana = _ventas_tot(lunes, d)
-    semana_ant = _ventas_tot(lunes - timedelta(days=7), d - timedelta(days=7))
+    semana_ant = _ventas_tot(ant_ini, ant_fin)
     mes = _ventas_tot(mes_ini, d, con_ajuste=True)
     mes_sin_aj = _ventas_tot(mes_ini, d)
     mes_ant_ano = _ventas_tot(mes_ini.replace(year=mes_ini.year - 1), d_ant, con_ajuste=True)
@@ -368,7 +389,8 @@ def calcular(d):
         "ayer": {**ayer, "promedio_dia_mes": prom_dia, "var_promedio": _var(ayer["venta"], prom_dia),
                  "mismo_dia": _mismo_dia_anteriores(d), "sucursales": _ventas_suc(d, d),
                  "top_docs": _top_docs(d, d)},
-        "semana": {**semana, "anterior": semana_ant, "var_anterior": _var(semana["venta"], semana_ant["venta"]),
+        "semana": {**semana, "anterior": {**semana_ant, "desde": ant_ini, "hasta": ant_fin},
+                   "dias_habiles": len(hab[:7]), "var_anterior": _var(semana["venta"], semana_ant["venta"]),
                    "sucursales": _ventas_suc(lunes, d),
                    "dias": [{"fecha": r["f"], "venta": r["v"], "margen": _pct(r["m"], r["v"])}
                             for r in db.query_all(f"""select fecha_conta f, sum(total)::float v, sum(utilidad_bruta)::float m
@@ -424,9 +446,9 @@ def _hallazgos(x):
         out.append({"tipo": "alerta", "texto": txt})
     if s["var_anterior"] is not None:
         out.append({"tipo": "bien" if s["var_anterior"] >= 0 else "alerta",
-                    "texto": f"Semana: {_mm(s['venta'])} con margen {_p(s['margen'])}, "
-                             f"{'+' if s['var_anterior'] >= 0 else ''}{s['var_anterior']:.0f} % contra los mismos días "
-                             f"de la semana anterior ({_mm(s['anterior']['venta'])})."})
+                    "texto": f"Últimos 7 días hábiles: {_mm(s['venta'])} con margen {_p(s['margen'])}, "
+                             f"{'+' if s['var_anterior'] >= 0 else ''}{s['var_anterior']:.0f} % contra los 7 días "
+                             f"hábiles anteriores ({_mm(s['anterior']['venta'])})."})
     if m["var_ano_anterior"] is not None:
         out.append({"tipo": "bien" if m["var_ano_anterior"] >= 0 else "alerta",
                     "texto": f"{x['mes_texto'].capitalize()} va en {_mm(m['venta'])}, "
@@ -448,7 +470,7 @@ def _hallazgos(x):
     if inv and inv.get("inicio_semana"):
         dv = inv["valor"] - inv["inicio_semana"]
         out.append({"tipo": "info", "texto": f"Inventario: {_mm(inv['valor'])}, {'+' if dv >= 0 else '−'}"
-                                             f"{_mm(abs(dv))} en la semana."})
+                                             f"{_mm(abs(dv))} en los últimos 7 días hábiles."})
     dp = x["despachos"]
     if dp and dp["no_realizados"]:
         out.append({"tipo": "alerta", "texto": f"Despachos: {dp['no_realizados']} no realizado(s) el {dia}; "

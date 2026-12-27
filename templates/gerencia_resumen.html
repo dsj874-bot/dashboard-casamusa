@@ -131,7 +131,7 @@
 
   function render(x) {
     $('rgTitulo').textContent = 'Resumen del ' + x.fecha_texto;
-    $('rgMeta').textContent = `Ventas al ${dMes(x.fecha)} · semana desde el lunes ${fecha(x.lunes).getDate()} · el ajuste del ERP queda fuera del día y la semana, dentro del mes`;
+    $('rgMeta').textContent = `Ventas al ${dMes(x.fecha)} · semana = últimos 7 días hábiles, desde el ${dMes(x.lunes)} · el ajuste del ERP queda fuera del día y la semana, dentro del mes`;
     const a = x.ayer, s = x.semana, m = x.mes, P = x.procedencia;
     const imp = (p) => (p && p.Importado) ? p.Importado.participacion : null;
     let h = '';
@@ -145,8 +145,8 @@
     h += `<div class="rg-kpis">` +
       kpi('Ayer', esc(x.fecha_texto), mm(a.venta),
         `<span>Margen <b>${pct(a.margen)}</b></span><span>Docs <b>${nf0.format(a.docs)}</b></span><span>Importado <b>${pct(imp(P.ayer))}</b></span><span>vs prom. día ${varp(a.var_promedio)}</span>`) +
-      kpi('Semana en curso', 'desde el lunes', mm(s.venta),
-        `<span>Margen <b>${pct(s.margen)}</b></span><span>Docs <b>${nf0.format(s.docs)}</b></span><span>Importado <b>${pct(imp(P.semana))}</b></span><span>vs sem. anterior ${varp(s.var_anterior)}</span>`) +
+      kpi('Últimos 7 días hábiles', 'desde el ' + dMes(x.lunes), mm(s.venta),
+        `<span>Margen <b>${pct(s.margen)}</b></span><span>Docs <b>${nf0.format(s.docs)}</b></span><span>Importado <b>${pct(imp(P.semana))}</b></span><span>vs 7 días hábiles anteriores ${varp(s.var_anterior)}</span>`) +
       kpi('Mes', esc(x.mes_texto), mm(m.venta),
         `<span>Margen <b>${pct(m.margen)}</b></span><span>Importado <b>${pct(imp(P.mes))}</b></span><span>vs año anterior ${varp(m.var_ano_anterior)}</span><span>Ajuste ERP <b>${mm(m.ajuste)}</b></span>`) +
       `</div>`;
@@ -165,11 +165,11 @@
     };
     h += `<div class="rg-2">
       <div class="rg-card"><h3>Venta por sucursal<small>San Isidro = SE + CMD + Canal Digital</small></h3><div class="tabla-wrap"><table class="rg-t">
-        <thead><tr><th>Sucursal</th><th>Ayer</th><th>Margen</th><th>Semana</th><th>Margen</th></tr></thead><tbody>${filas}</tbody></table></div></div>
+        <thead><tr><th>Sucursal</th><th>Ayer</th><th>Margen</th><th>7 días háb.</th><th>Margen</th></tr></thead><tbody>${filas}</tbody></table></div></div>
       <div class="rg-card"><h3>Nacional e importado</h3><div class="tabla-wrap"><table class="rg-t">
         <thead><tr><th>Período</th><th>Nacional</th><th>Margen</th><th>Importado</th><th>Margen</th><th>% imp.</th></tr></thead>
-        <tbody>${procFila('Ayer', P.ayer)}${procFila('Semana', P.semana)}${procFila('Mes', P.mes)}</tbody></table></div>
-        <div class="rg-sub">Semana por día</div>${barras(s.dias, x.fecha)}
+        <tbody>${procFila('Ayer', P.ayer)}${procFila('7 días háb.', P.semana)}${procFila('Mes', P.mes)}</tbody></table></div>
+        <div class="rg-sub">Últimos 7 días hábiles, por día</div>${barras(s.dias, x.fecha)}
         <div class="rg-sub">Mismo día, semanas anteriores</div>
         <div class="rg-top">${a.mismo_dia.map(d => `<div><span>${dCorto(d.fecha)} ${fecha(d.fecha).toLocaleDateString('es-CL', { month: 'short' })}</span><b>${mm(d.venta)} <small>· ${pct(d.margen)}</small></b></div>`).join('')}</div>
       </div></div>`;
@@ -182,24 +182,24 @@
     h += `<div class="rg-3">
       <div class="rg-card"><h3>Cotizaciones</h3>
         <div class="rg-mini"><span>Ayer</span><b>${nf0.format(Q.ayer.cantidad)} · ${mm(Q.ayer.monto)}</b></div>
-        <div class="rg-mini"><span>Semana</span><b>${nf0.format(Q.semana.cantidad)} · ${mm(Q.semana.monto)}</b></div>
-        <div class="rg-sub">Las más grandes de la semana</div>
+        <div class="rg-mini"><span>7 días hábiles</span><b>${nf0.format(Q.semana.cantidad)} · ${mm(Q.semana.monto)}</b></div>
+        <div class="rg-sub">Las más grandes de los 7 días hábiles</div>
         <div class="rg-top">${Q.semana.top.map(t => `<div><span title="${esc(t.cliente)}">${esc(titulo(t.cliente))} <small>· ${esc(t.sucursal)} · ${esc(titulo((t.vendedor || '').split(' ').slice(0, 2).join(' ')))}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
       </div>
       <div class="rg-card"><h3>Compras (OC)</h3>
         <div class="rg-mini"><span>Ayer</span><b>${nf0.format(C.ayer.cantidad)} · ${mm(C.ayer.monto)}</b></div>
         <div class="rg-mini"><span></span><small class="rg-nota">${ocTipo(C.ayer)}</small></div>
-        <div class="rg-mini"><span>Semana</span><b>${nf0.format(C.semana.cantidad)} · ${mm(C.semana.monto)}</b></div>
+        <div class="rg-mini"><span>7 días hábiles</span><b>${nf0.format(C.semana.cantidad)} · ${mm(C.semana.monto)}</b></div>
         <div class="rg-mini"><span></span><small class="rg-nota">${ocTipo(C.semana)}</small></div>
-        <div class="rg-sub">Las más grandes de la semana</div>
+        <div class="rg-sub">Las más grandes de los 7 días hábiles</div>
         <div class="rg-top">${C.semana.top.map(t => `<div><span title="${esc(t.proveedor)}">${esc(titulo(t.proveedor))} <small>· ${esc(t.sucursal)} · ${esc(titulo(t.tipo))}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
       </div>
       <div class="rg-card"><h3>Recepciones</h3>
         <div class="rg-mini"><span>Ayer</span><b>${mm(R.ayer.monto)}</b></div>
         <div class="rg-mini"><span></span><small class="rg-nota">${recTipo(R.ayer)}</small></div>
-        <div class="rg-mini"><span>Semana</span><b>${mm(R.semana.monto)}</b></div>
+        <div class="rg-mini"><span>7 días hábiles</span><b>${mm(R.semana.monto)}</b></div>
         <div class="rg-mini"><span></span><small class="rg-nota">${recTipo(R.semana)}</small></div>
-        <div class="rg-sub">Lo más grande de la semana</div>
+        <div class="rg-sub">Lo más grande de los 7 días hábiles</div>
         <div class="rg-top">${R.semana.top.map(t => `<div><span title="${esc(t.proveedor)}">${esc(titulo(t.proveedor))} <small>· ${esc(t.sucursal)}</small></span><b>${mm(t.monto)}</b></div>`).join('')}</div>
       </div></div>`;
 
@@ -211,7 +211,7 @@
       inv = `<div class="rg-kpi"><div class="v">${mm(I.valor)}</div></div>
         <div class="rg-mini"><span>Al ${dMes(I.fecha)} · todas las bodegas y tránsitos, sin Merma</span><b></b></div>
         ${dd != null ? `<div class="rg-mini"><span>vs ${dMes(I.fecha_anterior)}</span><b>${dd >= 0 ? '+' : '−'}${mm(Math.abs(dd))}</b></div>` : ''}
-        ${ds != null ? `<div class="rg-mini"><span>vs inicio de semana (${dMes(I.fecha_inicio_semana)})</span><b>${ds >= 0 ? '+' : '−'}${mm(Math.abs(ds))}</b></div>` : ''}
+        ${ds != null ? `<div class="rg-mini"><span>vs hace 7 días hábiles (${dMes(I.fecha_inicio_semana)})</span><b>${ds >= 0 ? '+' : '−'}${mm(Math.abs(ds))}</b></div>` : ''}
         ${dd == null && ds == null ? '<div class="rg-nota">La comparación parte en los próximos días (medida nueva desde el 22-12).</div>' : ''}`;
     }
     let desp = '<div class="rg-nota">Sin despachos agendados.</div>';
@@ -230,10 +230,10 @@
     // Alertas: margen bajo + pedidos sin vender
     const MB = x.margen_bajo || [], PS = x.pedidos_sin_vender || { top: [] };
     h += `<div class="rg-2">
-      <div class="rg-card"><h3>Facturas grandes con margen bajo<small>semana · sobre $2 MM y bajo 20 %</small></h3>
+      <div class="rg-card"><h3>Facturas grandes con margen bajo<small>7 días hábiles · sobre $2 MM y bajo 20 %</small></h3>
         ${MB.length ? `<div class="tabla-wrap"><table class="rg-t"><thead><tr><th>Cliente</th><th>Día</th><th>Venta</th><th>Margen</th><th>% imp.</th></tr></thead><tbody>
         ${MB.map(b => `<tr><td class="txt">${esc(titulo(b.cliente))}<br><small class="mut">${esc(b.sucursal)} · ${esc(titulo((b.vendedor || '').split(' ').slice(0, 2).join(' ')))}</small></td><td>${dCorto(b.fecha)}</td><td>${mm(b.venta)}</td><td class="mg-bajo">${pct(b.margen)}</td><td>${nf0.format(b.importado_pct)} %</td></tr>`).join('')}
-        </tbody></table></div>` : '<div class="rg-nota">Ninguna esta semana.</div>'}
+        </tbody></table></div>` : '<div class="rg-nota">Ninguna en los últimos 7 días hábiles.</div>'}
       </div>
       <div class="rg-card"><h3>Pedidos recibidos sin vender<small>${mm(PS.monto)} · ${PS.lineas || 0} líneas</small></h3>
         ${PS.top && PS.top.length ? `<div class="tabla-wrap"><table class="rg-t"><thead><tr><th>Producto</th><th>Suc.</th><th>Vend./rec.</th><th>Días</th><th>Sin vender</th></tr></thead><tbody>
