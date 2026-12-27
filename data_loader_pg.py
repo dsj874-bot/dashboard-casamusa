@@ -2206,12 +2206,17 @@ def cargar_clientes_distribucion_pg(df, actualizado_por="admin"):
             # transaccion que el reemplazo, para que la lista y la marca
             # nunca queden desfasadas.
             cur.execute(
+                # OJO alias vx: sin el, codigo_cliente dentro del EXISTS se
+                # resolvia como cd.codigo_cliente (clientes_distribucion
+                # tiene esa columna) y la condicion era siempre verdadera
+                # -> marcaba TODAS las ventas como distribucion (bug del
+                # 20-10-2026, corregido 27-12-2026).
                 """UPDATE ventas v
                       SET es_distribucion = nueva.marca
-                     FROM (SELECT id, exists (
+                     FROM (SELECT vx.id, exists (
                                SELECT 1 FROM clientes_distribucion cd
-                                WHERE cd.rut_norm = ventas_rut_norm(codigo_cliente)
-                           ) AS marca FROM ventas) AS nueva
+                                WHERE cd.rut_norm = ventas_rut_norm(vx.codigo_cliente)
+                           ) AS marca FROM ventas vx) AS nueva
                     WHERE v.id = nueva.id AND v.es_distribucion IS DISTINCT FROM nueva.marca"""
             )
         conn.commit()
