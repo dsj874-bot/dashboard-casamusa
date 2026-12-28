@@ -21,6 +21,9 @@ BODEGAS = [
     ("Maipú",                       "STOCK MAIPU",                       "TRANSITO MAIPU"),
     ("Manuel Rodríguez",            "STOCK MANUEL RODRIGUEZ",            "TRANSITO MANUEL RODRIGUEZ"),
     ("Matta",                       "STOCK MATTA",                       "TRANSITO MATTA"),
+    # Quilin (abre dic-2026/ene-2027): SAP la exporta como "STOCK QL" /
+    # "TRANSITO QL" (28-12-2026). Sin venta mensual propia todavia.
+    ("Quilín",                      "STOCK QL",                          "TRANSITO QL"),
     ("San Isidro",                  "STOCK SAN ISIDRO",                  "TRANSITO SAN ISIDRO"),
     ("Oficina",                     "STOCK OFICINA",                     None),
     ("Mercado Libre Full",          "STOCK MERCADO LIBRE FULL",          None),

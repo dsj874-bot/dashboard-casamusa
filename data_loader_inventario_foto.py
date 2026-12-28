@@ -17,7 +17,7 @@ from datetime import date, timedelta
 
 import db
 
-BODEGAS_FOTO = ["San Isidro", "Las Condes", "Manuel Rodríguez", "Matta", "Chicureo", "Maipú", "E-commerce"]
+BODEGAS_FOTO = ["San Isidro", "Las Condes", "Manuel Rodríguez", "Matta", "Chicureo", "Maipú", "Quilín", "E-commerce"]
 # Si por un feriado no hubo inventario un lunes, se toma igual la foto
 # cuando la ultima ya tiene esta cantidad de dias.
 MAX_DIAS_SIN_FOTO = 7
